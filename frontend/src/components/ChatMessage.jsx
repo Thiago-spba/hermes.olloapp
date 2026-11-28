@@ -4,6 +4,7 @@ import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 import { paraTextoLimpo } from "../utils/textoLimpo";
+import { saveGrade } from "../services/api";
 
 // jsPDF e uma biblioteca pesada -- carregada sob demanda so quando o
 // usuario clica em baixar, em vez de inflar o bundle inicial pra todo mundo
@@ -179,13 +180,26 @@ const FileCard = ({ file, isDark }) => {
   );
 };
 
-const ChatMessage = memo(({ message, isDark, docMode = false }) => {
+const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false }) => {
   const isUser = message.role === "user";
   const isError = message.role === "error";
   const isThinking = message.role === "thinking";
   const [speaking, setSpeaking] = useState(false);
   const [paused, setPaused] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  // Ajudante: guarda esta resposta (a grade organizada pela IA) como a grade do usuario
+  const [gradeEstado, setGradeEstado] = useState("");
+  const handleSalvarGrade = async () => {
+    if (gradeEstado === "salvando") return;
+    setGradeEstado("salvando");
+    try {
+      await saveGrade(paraTextoLimpo(message.content || ""));
+      setGradeEstado("salva");
+    } catch {
+      setGradeEstado("erro");
+    }
+    setTimeout(() => setGradeEstado(""), 3000);
+  };
 
   // Copia a mensagem inteira em texto limpo (sem #, ** e $; matematica como no quadro)
   const handleCopyMsg = async () => {
@@ -410,6 +424,24 @@ const ChatMessage = memo(({ message, isDark, docMode = false }) => {
                   >
                     {copiedMsg ? "Copiado" : "📋"}
                   </button>
+                  {ajudanteMode && !isUser && !docMode && (
+                    <button
+                      onClick={handleSalvarGrade}
+                      title="Guarda esta resposta como a sua grade de aulas (substitui a anterior)"
+                      style={{
+                        background: gradeEstado === "salva" ? "#00e5aa" : "transparent",
+                        border: `1px solid ${gradeEstado === "erro" ? "#e5484d" : isDark ? "#1f5a45" : "#9fd3c6"}`,
+                        borderRadius: "10px",
+                        cursor: "pointer",
+                        fontSize: "11px",
+                        fontWeight: "600",
+                        padding: "1px 8px",
+                        color: gradeEstado === "salva" ? "#071a14" : gradeEstado === "erro" ? "#e5484d" : isDark ? "#00e5aa" : "#007a55",
+                      }}
+                    >
+                      {gradeEstado === "salvando" ? "Salvando..." : gradeEstado === "salva" ? "Grade salva" : gradeEstado === "erro" ? "Erro ao salvar" : "📅 Salvar como minha grade"}
+                    </button>
+                  )}
                   {!isUser && speaking && (
                     <button
                       onClick={handleStop}

@@ -61,6 +61,11 @@ export const validateChat = [
     .optional()
     .isBoolean()
     .withMessage('Modo aula deve ser booleano.'),
+
+  body('ajudanteMode')
+    .optional()
+    .isBoolean()
+    .withMessage('Modo ajudante deve ser booleano.'),
   
   (req, res, next) => {
     const errors = validationResult(req);

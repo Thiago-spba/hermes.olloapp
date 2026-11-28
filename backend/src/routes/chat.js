@@ -3,14 +3,38 @@ import auth from "../middleware/auth.js"
 import { validateChat } from "../middleware/sanitize.js"
 import { chatStream, extractMemoryFacts, normalizeStyle } from "../services/ollama.js"
 import { transcribeAudio } from "../services/whisper.js"
-import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory } from "../services/database.js"
+import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade } from "../services/database.js"
 import { findRelevantChunks } from "../services/pdfService.js"
 
 const router = Router()
 
+// Ajudante: monta o contexto (data de hoje + grade DO USUARIO logado) que vai junto da pergunta
+const montarContextoAjudante = (userId) => {
+  const agora = new Date()
+  const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long" }).format(agora)
+  const data = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(agora)
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora)
+  const { grade } = getGrade(userId)
+  const gradeTxt = grade && grade.trim()
+    ? grade.trim()
+    : "(nenhuma grade cadastrada ainda)"
+  return `<ajudante>
+Voce e o AJUDANTE, assistente pessoal da vida escolar do usuario. Hoje e ${dia}, ${data}, ${hora} (horario de Sao Paulo).
+GRADE SEMANAL CADASTRADA DESTE USUARIO:
+${gradeTxt}
+
+REGRAS DO AJUDANTE:
+- Para "o que tenho hoje/amanha/na quarta" responda SO com o que esta na grade, para o dia certo, em lista curta por horario. Nao invente aulas, salas ou horarios.
+- Se nao houver grade cadastrada, diga em uma frase que ainda nao tem grade e que o usuario pode anexar uma foto, PDF ou texto da grade aqui, ou abrir Menu > Ajudante > Minha grade.
+- Se o usuario anexar a grade (foto, PDF ou texto) ou pedir para organiza-la: transcreva em uma tabela limpa por dia da semana e horario, sem inventar nada, e termine dizendo que ele pode tocar em "Salvar como minha grade" abaixo da resposta.
+- Se o usuario trouxer uma alteracao (ex.: troca de aula, falta de professor, recado da coordenacao), diga claramente como fica o dia afetado, sem alterar a grade salva, a menos que ele peca para atualizar.
+- Responda curto e em linguagem simples.
+</ajudante>`
+}
+
 router.post("/", auth, validateChat, async (req, res) => {
   try {
-    const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, aulaMode } = req.body
+    const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, aulaMode, ajudanteMode } = req.body
     const userId = req.user.id
     let finalMessage = message || ""
 
@@ -56,6 +80,10 @@ router.post("/", auth, validateChat, async (req, res) => {
 
     if (projectContext && projectContext.trim()) {
       finalMessage = `${finalMessage}\n\n<projeto_ativo>${projectContext}</projeto_ativo>`
+    }
+
+    if (ajudanteMode && !aulaMode) {
+      finalMessage = `${finalMessage}\n\n${montarContextoAjudante(userId)}`
     }
 
     const memory = getMemoryAsText(userId)
@@ -135,6 +163,27 @@ router.post("/", auth, validateChat, async (req, res) => {
 `)
       res.end()
     }
+  }
+})
+
+// Ajudante: ler e salvar a grade do proprio usuario (sempre pelo uid do token, nunca por parametro)
+router.get("/grade", auth, (req, res) => {
+  try {
+    res.json(getGrade(req.user.id))
+  } catch (error) {
+    res.status(500).json({ error: "Erro ao buscar a grade." })
+  }
+})
+
+router.put("/grade", auth, (req, res) => {
+  try {
+    const grade = typeof req.body?.grade === "string" ? req.body.grade.trim() : null
+    if (grade === null) return res.status(400).json({ error: "Grade invalida." })
+    if (grade.length > 8000) return res.status(400).json({ error: "Grade muito grande (maximo 8000 caracteres)." })
+    saveGrade(req.user.id, grade)
+    res.json({ ok: true })
+  } catch (error) {
+    res.status(500).json({ error: "Erro ao salvar a grade." })
   }
 })
 

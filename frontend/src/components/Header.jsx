@@ -14,6 +14,9 @@ const Header = ({
   onToggleStudyMode, // ✅ ADICIONADO
   aulaMode,
   onToggleAulaMode,
+  ajudanteMode,
+  onToggleAjudanteMode,
+  onGradeClick,
   docMode,
   onToggleDocMode,
   humanize,
@@ -678,6 +681,71 @@ const Header = ({
                   >
                     {aulaMode ? "ON" : "OFF"}
                   </span>
+                </button>
+
+                {/* Ajudante — assistente da vida escolar (grade, "o que tenho hoje") */}
+                <button
+                  onClick={() => {
+                    onToggleAjudanteMode?.(!ajudanteMode);
+                    setMenuOpen(false);
+                  }}
+                  className="hermes-menu-item"
+                  title="Assistente pessoal: responde 'o que tenho hoje?' pela sua grade de aulas"
+                  style={{
+                    width: "100%",
+                    padding: "12px 16px",
+                    backgroundColor: ajudanteMode ? (isDark ? "#0d2e1f" : "#e0f5ef") : "transparent",
+                    border: "none",
+                    borderBottom: `1px solid ${c.border}`,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    fontSize: "13px",
+                    color: ajudanteMode ? (isDark ? "#00e5aa" : "#007a55") : c.text,
+                  }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <span style={{ fontSize: "18px" }}>🤝</span>
+                    <span>Ajudante</span>
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: "700",
+                      padding: "2px 8px",
+                      borderRadius: "10px",
+                      backgroundColor: ajudanteMode ? (isDark ? "#143d2e" : "#ccede5") : "transparent",
+                      color: ajudanteMode ? "#00e5aa" : c.sub,
+                      border: ajudanteMode ? "1px solid #00e5aa" : "none",
+                    }}
+                  >
+                    {ajudanteMode ? "ON" : "OFF"}
+                  </span>
+                </button>
+
+                {/* Minha grade — cadastro da grade de aulas do usuario */}
+                <button
+                  onClick={() => {
+                    onGradeClick?.();
+                    setMenuOpen(false);
+                  }}
+                  className="hermes-menu-item"
+                  title="Ver e editar a sua grade de aulas (só você vê)"
+                  style={{
+                    width: "100%",
+                    padding: "12px 16px 12px 42px",
+                    backgroundColor: "transparent",
+                    border: "none",
+                    borderBottom: `1px solid ${c.border}`,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    fontSize: "13px",
+                    color: c.text,
+                  }}
+                >
+                  📅 Minha grade
                 </button>
 
                 {/* Modo Documento — mostra a conversa como pagina de PDF */}

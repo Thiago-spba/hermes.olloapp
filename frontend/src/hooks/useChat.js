@@ -20,7 +20,7 @@ const toHistoryString = (content) => {
   return String(content);
 };
 
-const useChat = (studyMode = false, humanize = false, aulaMode = false) => {
+const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudanteMode = false) => {
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [isLoading, setIsLoading] = useState(false);
   const [history, setHistory] = useState([]);
@@ -131,7 +131,8 @@ const useChat = (studyMode = false, humanize = false, aulaMode = false) => {
         useRAG,
         activeProject?.context || "",
         humanize,
-        aulaMode
+        aulaMode,
+        ajudanteMode
       );
 
       // Sempre salva strings no histórico — nunca arrays
@@ -162,7 +163,7 @@ const useChat = (studyMode = false, humanize = false, aulaMode = false) => {
     } finally {
       setIsLoading(false);
     }
-  }, [history, selectedModel, studyMode, humanize, aulaMode]);
+  }, [history, selectedModel, studyMode, humanize, aulaMode, ajudanteMode]);
 
   const clearChat = useCallback(() => {
     setMessages([WELCOME_MESSAGE]);
