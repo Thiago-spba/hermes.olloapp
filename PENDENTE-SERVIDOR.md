@@ -19,3 +19,7 @@ O servidor (backend) so vale depois que o Thiago roda o comando abaixo no PowerS
 ## Como voltar atras
 Cada arquivo enviado ganha uma copia `.bak-antes-ajudante` no servidor.
 Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor estiver atualizado.
+
+## Meu perfil (questionário)
+- Mesmos 4 arquivos do servidor (routes/chat.js, services/database.js, services/ollama.js) já cobrem o perfil: rotas GET/PUT/DELETE /api/chat/perfil, tabela perfil_usuario, prompt personalizado (o nome escolhido substitui "Thiago").
+- Depois do servidor: publicar o site e testar em Menu > Meu perfil (salvar, conversar, apagar).

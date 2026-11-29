@@ -12,6 +12,7 @@ import ProjectsModal from "./components/ProjectsModal";
 import KnowledgePanel from "./components/KnowledgePanel";
 import NotebookPanel from "./components/NotebookPanel";
 import AjudanteGrade from "./components/AjudanteGrade";
+import PerfilUsuario from "./components/PerfilUsuario";
 import useChat from "./hooks/useChat";
 import useConversation from "./hooks/useConversation";
 import { checkHealth } from "./services/api";
@@ -176,6 +177,7 @@ const App = () => {
   const [aulaMode, setAulaMode] = useState(false);
   const [ajudanteMode, setAjudanteMode] = useState(false);
   const [showGrade, setShowGrade] = useState(false);
+  const [showPerfil, setShowPerfil] = useState(false);
   const mainRef = useRef(null);
   const isUserScrolling = useRef(false);
   const scrollTimeout = useRef(null);
@@ -447,6 +449,7 @@ const App = () => {
         />
       )}
       {showGrade && <AjudanteGrade isDark={isDark} onClose={() => setShowGrade(false)} />}
+      {showPerfil && <PerfilUsuario isDark={isDark} onClose={() => setShowPerfil(false)} />}
       {showNotebook && (
         <NotebookPanel
           isDark={isDark}
@@ -479,6 +482,7 @@ const App = () => {
           ajudanteMode={ajudanteMode}
           onToggleAjudanteMode={(v) => { setAjudanteMode(v); if (v) setAulaMode(false); }}
           onGradeClick={() => setShowGrade(true)}
+          onPerfilClick={() => setShowPerfil(true)}
           docMode={docMode}
           onToggleDocMode={toggleDocMode}
           humanize={humanize}

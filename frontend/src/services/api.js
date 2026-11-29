@@ -115,6 +115,28 @@ export const saveGrade = async (grade) => {
   return response.json()
 }
 
+// Perfil: como o usuario quer ser atendido (questionario), sempre do proprio login
+export const getPerfil = async () => {
+  const headers = await authHeaders(false)
+  const response = await fetch(`${API_URL}/api/chat/perfil`, { headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+export const savePerfil = async (perfil) => {
+  const headers = await authHeaders(true)
+  const response = await fetch(`${API_URL}/api/chat/perfil`, { method: "PUT", headers, body: JSON.stringify({ perfil }) })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+export const deletePerfil = async () => {
+  const headers = await authHeaders(false)
+  const response = await fetch(`${API_URL}/api/chat/perfil`, { method: "DELETE", headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
 export const uploadPDF = async (file) => {
   const headers = await authHeaders(false)
   const formData = new FormData()

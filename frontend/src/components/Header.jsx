@@ -17,6 +17,7 @@ const Header = ({
   ajudanteMode,
   onToggleAjudanteMode,
   onGradeClick,
+  onPerfilClick,
   docMode,
   onToggleDocMode,
   humanize,
@@ -746,6 +747,33 @@ const Header = ({
                   }}
                 >
                   📅 Minha grade
+                </button>
+
+                {/* Meu perfil — como a pessoa quer ser atendida pelas IAs */}
+                <button
+                  onClick={() => {
+                    onPerfilClick?.();
+                    setMenuOpen(false);
+                  }}
+                  className="hermes-menu-item"
+                  title="Escolha como quer ser chamado e atendido (só você vê)"
+                  style={{
+                    width: "100%",
+                    padding: "12px 16px",
+                    backgroundColor: "transparent",
+                    border: "none",
+                    borderBottom: `1px solid ${c.border}`,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontSize: "13px",
+                    color: c.text,
+                  }}
+                >
+                  <span style={{ fontSize: "18px" }}>🙋</span>
+                  <span>Meu perfil</span>
                 </button>
 
                 {/* Modo Documento — mostra a conversa como pagina de PDF */}

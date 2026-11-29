@@ -3,7 +3,7 @@ import auth from "../middleware/auth.js"
 import { validateChat } from "../middleware/sanitize.js"
 import { chatStream, extractMemoryFacts, normalizeStyle } from "../services/ollama.js"
 import { transcribeAudio } from "../services/whisper.js"
-import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade } from "../services/database.js"
+import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade, getPerfil, savePerfil, deletePerfil } from "../services/database.js"
 import { findRelevantChunks } from "../services/pdfService.js"
 
 const router = Router()
@@ -88,6 +88,7 @@ router.post("/", auth, validateChat, async (req, res) => {
     }
 
     const memory = getMemoryAsText(userId)
+    const perfil = getPerfil(userId)
 
     if (finalMessage) saveMessage(userId, "user", message || "[Audio enviado]")
 
@@ -112,7 +113,7 @@ router.post("/", auth, validateChat, async (req, res) => {
 
     if (humanize && !aulaMode) {
       // FASE 1: acumula resposta bruta do modelo primario (sem enviar ao frontend)
-      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false)) {
+      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfil)) {
         fullResponse += token
       }
 
@@ -127,7 +128,7 @@ router.post("/", auth, validateChat, async (req, res) => {
       fullResponse = normalizedResponse || fullResponse
     } else {
       // Humanizacao desligada (padrao): streaming direto da resposta do modelo primario
-      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false)) {
+      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfil)) {
         fullResponse += token
         res.write(`data: ${JSON.stringify({ token })}
 
@@ -185,6 +186,54 @@ router.put("/grade", auth, (req, res) => {
     res.json({ ok: true })
   } catch (error) {
     res.status(500).json({ error: "Erro ao salvar a grade." })
+  }
+})
+
+// Perfil: o proprio usuario escolhe como quer ser atendido (so valores permitidos sao salvos)
+const OPCOES_PERFIL = {
+  tamanho: ["curta", "media", "detalhada"],
+  tom: ["direto", "amigavel", "divertido", "formal"],
+  explicacao: ["resultado", "passo", "exemplos"],
+  nivel: ["iniciante", "intermediario", "avancado"],
+  emojis: ["nenhum", "poucos", "muitos"],
+  sugestoes: ["sim", "nao"],
+}
+const limparTexto = (v, max) =>
+  typeof v === "string" ? v.replace(/[\u0000-\u001f<>"]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : ""
+
+router.get("/perfil", auth, (req, res) => {
+  try {
+    res.json({ perfil: getPerfil(req.user.id) })
+  } catch (error) {
+    res.status(500).json({ error: "Erro ao buscar o perfil." })
+  }
+})
+
+router.put("/perfil", auth, (req, res) => {
+  try {
+    const entrada = req.body?.perfil
+    if (!entrada || typeof entrada !== "object") return res.status(400).json({ error: "Perfil invalido." })
+    const perfil = {}
+    for (const campo of Object.keys(OPCOES_PERFIL)) {
+      if (OPCOES_PERFIL[campo].includes(entrada[campo])) perfil[campo] = entrada[campo]
+    }
+    const nome = limparTexto(entrada.nome, 40)
+    const extra = limparTexto(entrada.extra, 500)
+    if (nome) perfil.nome = nome
+    if (extra) perfil.extra = extra
+    savePerfil(req.user.id, perfil)
+    res.json({ ok: true, perfil })
+  } catch (error) {
+    res.status(500).json({ error: "Erro ao salvar o perfil." })
+  }
+})
+
+router.delete("/perfil", auth, (req, res) => {
+  try {
+    deletePerfil(req.user.id)
+    res.json({ ok: true })
+  } catch (error) {
+    res.status(500).json({ error: "Erro ao apagar o perfil." })
   }
 })
 
