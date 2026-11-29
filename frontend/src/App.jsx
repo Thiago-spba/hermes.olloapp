@@ -15,7 +15,7 @@ import AjudanteGrade from "./components/AjudanteGrade";
 import PerfilUsuario from "./components/PerfilUsuario";
 import useChat from "./hooks/useChat";
 import useConversation from "./hooks/useConversation";
-import { checkHealth } from "./services/api";
+import { checkHealth, getPerfil } from "./services/api";
 
 const WelcomeScreen = ({ isDark }) => {
   const [greeting, setGreeting] = useState("");
@@ -178,6 +178,10 @@ const App = () => {
   const [ajudanteMode, setAjudanteMode] = useState(false);
   const [showGrade, setShowGrade] = useState(false);
   const [showPerfil, setShowPerfil] = useState(false);
+  const fecharPerfil = () => {
+    if (user) localStorage.setItem("hermes-perfil-visto-" + user.uid, "1");
+    setShowPerfil(false);
+  };
   const mainRef = useRef(null);
   const isUserScrolling = useRef(false);
   const scrollTimeout = useRef(null);
@@ -300,11 +304,27 @@ const App = () => {
       setAuthLoading(false);
       if (firebaseUser) {
         const p = localStorage.getItem("hermes-pin-setup-" + firebaseUser.uid);
-        if (!p) setShowPinSetup(true);
+        const temSenha = firebaseUser.providerData.some((i) => i.providerId === "password");
+        if (!p && !temSenha) setShowPinSetup(true);
       }
     });
     return () => unsubscribe();
   }, []);
+
+  // Primeiro acesso: abre o "Meu perfil" uma vez (depois da tela do PIN) se a pessoa ainda nao tem perfil
+  useEffect(() => {
+    if (!user || showPinSetup) return;
+    if (localStorage.getItem("hermes-perfil-visto-" + user.uid)) return;
+    let vivo = true;
+    getPerfil()
+      .then((r) => {
+        if (!vivo) return;
+        if (r.perfil && Object.keys(r.perfil).length) localStorage.setItem("hermes-perfil-visto-" + user.uid, "1");
+        else setShowPerfil(true);
+      })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [user, showPinSetup]);
 
   useEffect(() => {
     if (!user) return;
@@ -449,7 +469,7 @@ const App = () => {
         />
       )}
       {showGrade && <AjudanteGrade isDark={isDark} onClose={() => setShowGrade(false)} />}
-      {showPerfil && <PerfilUsuario isDark={isDark} onClose={() => setShowPerfil(false)} />}
+      {showPerfil && <PerfilUsuario isDark={isDark} onClose={fecharPerfil} />}
       {showNotebook && (
         <NotebookPanel
           isDark={isDark}
