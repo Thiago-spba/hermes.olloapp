@@ -10,10 +10,12 @@ O servidor (backend) so vale depois que o Thiago roda o comando abaixo no PowerS
 | routes/chat.js | Ajudante: rotas /grade e contexto com data de hoje e grade do usuario |
 | services/database.js | Ajudante: tabela ajudante_grade |
 | middleware/sanitize.js | Ajudante: aceitar o campo ajudanteMode |
+| services/ollama.js | Modo Estudo: aulas com seguranca + estudo para o concurso (so acrescentou texto) |
 
 ## Itens combinados e ainda nao feitos
-- [ ] Modo Estudo melhorado (aulas + concurso): depende do "ok" do Thiago ao texto novo.
-- [ ] Concurso professor SP (FGV): lista de assuntos pelo edital, acompanhamento e caderno de erros.
+- [x] Modo Estudo melhorado (aulas + concurso), fase 1 so de instrucoes: aprovado pelo Thiago e feito.
+- [ ] Concurso professor SP (FGV), fase 2: edital na Base, lista de assuntos, acompanhamento e caderno de erros.
 
 ## Como voltar atras
 Cada arquivo enviado ganha uma copia `.bak-antes-ajudante` no servidor.
+Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor estiver atualizado.
