@@ -13,7 +13,10 @@ const PERGUNTAS = [
 
 const VAZIO = { nome: "", extra: "" };
 
-const PerfilUsuario = ({ isDark, onClose }) => {
+// Perguntas em que da para escolher uma 2a opcao (a 1a vale sempre; a 2a o Hermes oferece uma vez)
+const DUPLAS = ["tamanho", "tom", "explicacao"];
+
+const PerfilUsuario = ({ isDark, onClose, onToggleTheme }) => {
   const [perfil, setPerfil] = useState(VAZIO);
   const [salvo, setSalvo] = useState(JSON.stringify(VAZIO));
   const [estado, setEstado] = useState("carregando"); // carregando | pronto | salvando | erro
@@ -38,8 +41,16 @@ const PerfilUsuario = ({ isDark, onClose }) => {
   }, []);
 
   const escolher = (campo, valor) => {
-    // tocar de novo na opção marcada desmarca
-    setPerfil((p) => ({ ...p, [campo]: p[campo] === valor ? undefined : valor }));
+    setPerfil((p) => {
+      if (!DUPLAS.includes(campo)) return { ...p, [campo]: p[campo] === valor ? undefined : valor };
+      const k2 = campo + "2";
+      const n = { ...p };
+      if (p[campo] === valor) { n[campo] = p[k2]; n[k2] = undefined; }      // tira a 1ª: a 2ª sobe
+      else if (p[k2] === valor) { n[k2] = undefined; }                       // tira a 2ª
+      else if (!p[campo]) { n[campo] = valor; }                              // primeira escolha = 1ª
+      else { n[k2] = valor; }                                                // outra escolha = 2ª
+      return n;
+    });
     setAviso("");
   };
 
@@ -98,12 +109,17 @@ const PerfilUsuario = ({ isDark, onClose }) => {
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: "560px", maxHeight: "94vh", display: "flex", flexDirection: "column", background: c.box, color: c.text, border: `1px solid ${c.border}`, borderRadius: "14px", boxShadow: "0 12px 40px rgba(0,0,0,0.35)", overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", borderBottom: `1px solid ${c.border}` }}>
           <span style={{ fontWeight: 700, fontSize: "16px" }}>🙋 Meu perfil</span>
-          <button onClick={onClose} aria-label="Fechar" style={{ background: "transparent", border: "none", color: c.sub, fontSize: "20px", cursor: "pointer", lineHeight: 1 }}>✕</button>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            {onToggleTheme && (
+              <button onClick={onToggleTheme} aria-label={isDark ? "Modo claro" : "Modo escuro"} title={isDark ? "Modo claro" : "Modo escuro"} style={{ background: "transparent", border: `1px solid ${c.border}`, borderRadius: "8px", color: c.text, fontSize: "16px", cursor: "pointer", lineHeight: 1, padding: "5px 8px" }}>{isDark ? "☀️" : "🌙"}</button>
+            )}
+            <button onClick={onClose} aria-label="Fechar" style={{ background: "transparent", border: "none", color: c.sub, fontSize: "20px", cursor: "pointer", lineHeight: 1 }}>✕</button>
+          </div>
         </div>
 
         <div style={{ padding: "14px 16px", overflowY: "auto" }}>
           <p style={{ margin: "0 0 12px 0", fontSize: "13px", color: c.sub, lineHeight: 1.5 }}>
-            Escolha como quer ser atendido. Vale para todas as IAs do Hermes e só você vê. Não escreva senhas, dados de saúde ou de dinheiro.
+            Escolha como quer ser atendido. Vale para todas as IAs do Hermes e só você vê. Em Tamanho, Tom e Explicação você pode marcar uma 2ª opção: o Hermes usa a 1ª e pergunta uma vez, no começo da conversa, se você quer a 2ª. Não escreva senhas, dados de saúde ou de dinheiro.
           </p>
 
           <div style={{ marginBottom: "14px" }}>
@@ -116,17 +132,24 @@ const PerfilUsuario = ({ isDark, onClose }) => {
               <div style={{ fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>{q.titulo}</div>
               <div role="radiogroup" aria-label={q.titulo} style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                 {q.opcoes.map(([valor, rotulo]) => {
-                  const marcado = perfil[q.campo] === valor;
+                  const dupla = DUPLAS.includes(q.campo);
+                  const ordem = perfil[q.campo] === valor ? 1 : dupla && perfil[q.campo + "2"] === valor ? 2 : 0;
+                  const marcado = ordem > 0;
                   return (
                     <button
                       key={valor}
-                      role="radio"
+                      role={dupla ? "checkbox" : "radio"}
                       aria-checked={marcado}
+                      aria-label={ordem ? `${rotulo}, opção ${ordem}` : rotulo}
                       onClick={() => escolher(q.campo, valor)}
                       disabled={estado === "carregando"}
                       style={{ display: "flex", alignItems: "center", gap: "6px", background: marcado ? (isDark ? "#0d3d2c" : "#d8f3ea") : "transparent", color: marcado ? (isDark ? "#00e5aa" : "#007a55") : c.text, border: `1px solid ${marcado ? c.on : c.border}`, borderRadius: "20px", padding: "7px 14px", fontSize: "13px", fontWeight: marcado ? 700 : 400, cursor: "pointer" }}
                     >
-                      <span style={{ width: "14px", height: "14px", borderRadius: "50%", border: `2px solid ${marcado ? c.on : c.sub}`, background: marcado ? c.on : "transparent", boxShadow: marcado ? `inset 0 0 0 2px ${isDark ? "#0d3d2c" : "#d8f3ea"}` : "none", flexShrink: 0 }} />
+                      {dupla && marcado ? (
+                        <span style={{ width: "16px", height: "16px", borderRadius: "50%", background: c.on, color: "#fff", fontSize: "10px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ordem}</span>
+                      ) : (
+                        <span style={{ width: "14px", height: "14px", borderRadius: "50%", border: `2px solid ${marcado ? c.on : c.sub}`, background: marcado ? c.on : "transparent", boxShadow: marcado ? `inset 0 0 0 2px ${isDark ? "#0d3d2c" : "#d8f3ea"}` : "none", flexShrink: 0 }} />
+                      )}
                       {rotulo}
                     </button>
                   );
