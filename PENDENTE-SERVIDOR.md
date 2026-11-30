@@ -23,3 +23,7 @@ Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor est
 ## Meu perfil (questionário)
 - Mesmos 4 arquivos do servidor (routes/chat.js, services/database.js, services/ollama.js) já cobrem o perfil: rotas GET/PUT/DELETE /api/chat/perfil, tabela perfil_usuario, prompt personalizado (o nome escolhido substitui "Thiago").
 - Depois do servidor: publicar o site e testar em Menu > Meu perfil (salvar, conversar, apagar).
+
+## Perfil: 2a opcao (30/11)
+- Servidor: enviar routes/chat.js e services/ollama.js de novo (2a opcao de tamanho/tom/explicacao, pergunta unica na 1a resposta).
+- Site: publicar depois (botao claro/escuro e 1a/2a opcao no Meu perfil).

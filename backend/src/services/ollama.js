@@ -304,12 +304,44 @@ const PERFIL_TEXTOS = {
   sugestoes: { sim: "No fim, quando fizer sentido, sugira um proximo passo.", nao: "Nao sugira proximos passos, a menos que peca." },
 };
 
+const PERFIL_ALTERNATIVAS = {
+  tamanho: {
+    curta: { estilo: "respostas curtas", pergunta: "\"Quer uma resposta mais curta?\"" },
+    media: { estilo: "respostas de tamanho medio", pergunta: "\"Quer uma resposta de tamanho medio?\"" },
+    detalhada: { estilo: "respostas mais detalhadas", pergunta: "\"Quer que eu detalhe mais?\"" },
+  },
+  tom: {
+    direto: { estilo: "tom direto", pergunta: "\"Quer que eu seja mais direto?\"" },
+    amigavel: { estilo: "tom mais amigavel", pergunta: "\"Quer um tom mais amigavel?\"" },
+    divertido: { estilo: "tom mais divertido", pergunta: "\"Quer um tom mais divertido?\"" },
+    formal: { estilo: "tom mais formal", pergunta: "\"Quer um tom mais formal?\"" },
+  },
+  explicacao: {
+    resultado: { estilo: "so o resultado", pergunta: "\"Quer so o resultado?\"" },
+    passo: { estilo: "explicacao passo a passo", pergunta: "\"Quer passo a passo?\"" },
+    exemplos: { estilo: "explicacao com exemplos do dia a dia", pergunta: "\"Quer com exemplos do dia a dia?\"" },
+  },
+};
+
 const perfilParaPrompt = (perfil) => {
   if (!perfil || typeof perfil !== "object") return "";
   const linhas = [];
   for (const campo of Object.keys(PERFIL_TEXTOS)) {
     const t = PERFIL_TEXTOS[campo][perfil[campo]];
     if (t) linhas.push(`- ${t}`);
+  }
+  // 2a opcao: so vira oferta (uma vez, na primeira resposta) ou troca a pedido do usuario
+  const ofertas = [];
+  for (const campo of ["tamanho", "tom", "explicacao"]) {
+    const alt = PERFIL_ALTERNATIVAS[campo][perfil[campo + "2"]];
+    if (alt && perfil[campo]) ofertas.push(alt);
+  }
+  if (ofertas.length) {
+    if (perfil.primeiraResposta) {
+      linhas.push(`- SEGUNDA OPCAO: o usuario tambem gosta de: ${ofertas.map(o => o.estilo).join("; ")}. No FINAL desta resposta (a primeira da conversa), acrescente UMA frase curta e simples perguntando se ele quer assim (ex.: ${ofertas[0].pergunta}). Faca essa pergunta so agora; nas proximas respostas desta conversa NAO pergunte de novo. Se ele aceitar ou pedir, passe a usar esse estilo.`);
+    } else {
+      linhas.push(`- Se o usuario pedir, pode mudar para: ${ofertas.map(o => o.estilo).join("; ")}. Nao ofereca nem pergunte isso por conta propria.`);
+    }
   }
   const nome = typeof perfil.nome === "string" ? perfil.nome.trim() : "";
   if (nome) linhas.unshift(`- O usuario quer ser chamado de "${nome}". Onde as instrucoes acima falam em "Thiago", trate o usuario por esse nome.`);

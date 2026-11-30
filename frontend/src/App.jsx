@@ -469,7 +469,7 @@ const App = () => {
         />
       )}
       {showGrade && <AjudanteGrade isDark={isDark} onClose={() => setShowGrade(false)} />}
-      {showPerfil && <PerfilUsuario isDark={isDark} onClose={fecharPerfil} />}
+      {showPerfil && <PerfilUsuario isDark={isDark} onClose={fecharPerfil} onToggleTheme={toggleTheme} />}
       {showNotebook && (
         <NotebookPanel
           isDark={isDark}

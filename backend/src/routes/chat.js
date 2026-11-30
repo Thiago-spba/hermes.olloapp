@@ -110,10 +110,12 @@ router.post("/", auth, validateChat, async (req, res) => {
 
     // ── FASE 1: acumula resposta bruta do modelo primário (sem enviar ao frontend) ──
     let fullResponse = ""
+    // Marca (so em memoria, nunca salva) se esta e a primeira resposta da conversa
+    const perfilDaVez = perfil ? { ...perfil, primeiraResposta: sessionHistory.length === 0 } : perfil
 
     if (humanize && !aulaMode) {
       // FASE 1: acumula resposta bruta do modelo primario (sem enviar ao frontend)
-      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfil)) {
+      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfilDaVez)) {
         fullResponse += token
       }
 
@@ -128,7 +130,7 @@ router.post("/", auth, validateChat, async (req, res) => {
       fullResponse = normalizedResponse || fullResponse
     } else {
       // Humanizacao desligada (padrao): streaming direto da resposta do modelo primario
-      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfil)) {
+      for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfilDaVez)) {
         fullResponse += token
         res.write(`data: ${JSON.stringify({ token })}
 
@@ -216,6 +218,11 @@ router.put("/perfil", auth, (req, res) => {
     const perfil = {}
     for (const campo of Object.keys(OPCOES_PERFIL)) {
       if (OPCOES_PERFIL[campo].includes(entrada[campo])) perfil[campo] = entrada[campo]
+    }
+    // 2a opcao (so tamanho, tom e explicacao): precisa de uma 1a opcao e ser diferente dela
+    for (const campo of ["tamanho", "tom", "explicacao"]) {
+      const v2 = entrada[campo + "2"]
+      if (perfil[campo] && OPCOES_PERFIL[campo].includes(v2) && v2 !== perfil[campo]) perfil[campo + "2"] = v2
     }
     const nome = limparTexto(entrada.nome, 40)
     const extra = limparTexto(entrada.extra, 500)
