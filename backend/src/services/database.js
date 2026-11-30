@@ -61,7 +61,52 @@ export const initDatabase = () => {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ajudante_grade (
+      user_id TEXT PRIMARY KEY,
+      grade TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS perfil_usuario (
+      user_id TEXT PRIMARY KEY,
+      perfil TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `)
   console.log('✅ Banco de dados inicializado.')
+}
+
+// Perfil: como cada usuario quer ser atendido (um por usuario, uid do Firebase)
+export const getPerfil = (userId) => {
+  const row = db.prepare(`SELECT perfil FROM perfil_usuario WHERE user_id = ?`).get(userId)
+  if (!row) return null
+  try { return JSON.parse(row.perfil) } catch { return null }
+}
+
+export const savePerfil = (userId, perfil) => {
+  return db.prepare(`
+    INSERT INTO perfil_usuario (user_id, perfil, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(user_id) DO UPDATE SET perfil = excluded.perfil, updated_at = CURRENT_TIMESTAMP
+  `).run(userId, JSON.stringify(perfil))
+}
+
+export const deletePerfil = (userId) => {
+  return db.prepare(`DELETE FROM perfil_usuario WHERE user_id = ?`).run(userId)
+}
+
+// Ajudante: a grade de aulas e UMA por usuario (user_id = uid do Firebase)
+export const getGrade = (userId) => {
+  const row = db.prepare(`SELECT grade, updated_at FROM ajudante_grade WHERE user_id = ?`).get(userId)
+  return row || { grade: '', updated_at: null }
+}
+
+export const saveGrade = (userId, grade) => {
+  return db.prepare(`
+    INSERT INTO ajudante_grade (user_id, grade, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(user_id) DO UPDATE SET grade = excluded.grade, updated_at = CURRENT_TIMESTAMP
+  `).run(userId, grade)
 }
 
 export const saveMessage = (userId, role, content) => {

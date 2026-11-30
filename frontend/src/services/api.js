@@ -27,7 +27,7 @@ const authHeaders = async (json = false) => {
   return headers
 }
 
-export const sendMessage = async (message, history = [], images = [], onToken = null, audio = null, audioMime = null, modelKey = "auto", studyMode = false, useRAG = false, projectContext = "", humanize = false, aulaMode = false) => {
+export const sendMessage = async (message, history = [], images = [], onToken = null, audio = null, audioMime = null, modelKey = "auto", studyMode = false, useRAG = false, projectContext = "", humanize = false, aulaMode = false, ajudanteMode = false) => {
   const headers = await authHeaders(true)
   const response = await fetch(`${API_URL}/api/chat`, {
     method: "POST",
@@ -43,6 +43,7 @@ export const sendMessage = async (message, history = [], images = [], onToken = 
       useRAG: useRAG || false,
       humanize: humanize || false,
       aulaMode: aulaMode || false,
+      ajudanteMode: ajudanteMode || false,
       ...(projectContext && { projectContext }),
     }),
   })
@@ -97,6 +98,43 @@ export const sendMessage = async (message, history = [], images = [], onToken = 
   }
 
   return fullResponse
+}
+
+// Ajudante: grade de aulas do proprio usuario (o servidor usa o uid do login)
+export const getGrade = async () => {
+  const headers = await authHeaders(false)
+  const response = await fetch(`${API_URL}/api/chat/grade`, { headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+export const saveGrade = async (grade) => {
+  const headers = await authHeaders(true)
+  const response = await fetch(`${API_URL}/api/chat/grade`, { method: "PUT", headers, body: JSON.stringify({ grade }) })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+// Perfil: como o usuario quer ser atendido (questionario), sempre do proprio login
+export const getPerfil = async () => {
+  const headers = await authHeaders(false)
+  const response = await fetch(`${API_URL}/api/chat/perfil`, { headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+export const savePerfil = async (perfil) => {
+  const headers = await authHeaders(true)
+  const response = await fetch(`${API_URL}/api/chat/perfil`, { method: "PUT", headers, body: JSON.stringify({ perfil }) })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+export const deletePerfil = async () => {
+  const headers = await authHeaders(false)
+  const response = await fetch(`${API_URL}/api/chat/perfil`, { method: "DELETE", headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
 }
 
 export const uploadPDF = async (file) => {

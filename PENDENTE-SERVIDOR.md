@@ -1,0 +1,25 @@
+# Pendente para o servidor da Oracle (registro do que ainda nao foi enviado)
+
+Ramo: `feature/ajudante`. Nada abaixo esta em producao ainda.
+O site (frontend) e publicado por mim via ramo `publicar` + aprovacao no GitHub.
+O servidor (backend) so vale depois que o Thiago roda o comando abaixo no PowerShell.
+
+## Arquivos do backend a enviar (pasta /home/ubuntu/hermes/backend/src)
+| Arquivo | Para que |
+|---|---|
+| routes/chat.js | Ajudante: rotas /grade e contexto com data de hoje e grade do usuario |
+| services/database.js | Ajudante: tabela ajudante_grade |
+| middleware/sanitize.js | Ajudante: aceitar o campo ajudanteMode |
+| services/ollama.js | Modo Estudo: aulas com seguranca + estudo para o concurso (so acrescentou texto) |
+
+## Itens combinados e ainda nao feitos
+- [x] Modo Estudo melhorado (aulas + concurso), fase 1 so de instrucoes: aprovado pelo Thiago e feito.
+- [ ] Concurso professor SP (FGV), fase 2: edital na Base, lista de assuntos, acompanhamento e caderno de erros.
+
+## Como voltar atras
+Cada arquivo enviado ganha uma copia `.bak-antes-ajudante` no servidor.
+Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor estiver atualizado.
+
+## Meu perfil (questionário)
+- Mesmos 4 arquivos do servidor (routes/chat.js, services/database.js, services/ollama.js) já cobrem o perfil: rotas GET/PUT/DELETE /api/chat/perfil, tabela perfil_usuario, prompt personalizado (o nome escolhido substitui "Thiago").
+- Depois do servidor: publicar o site e testar em Menu > Meu perfil (salvar, conversar, apagar).

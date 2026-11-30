@@ -204,7 +204,18 @@ Voce esta ajudando o Thiago a APRENDER ou a PREPARAR AULA. Adapte-se ao que ele 
 
 - No EXERCICIO, sempre se ofereca para conferir a resposta dele e dar uma dica caso ele erre.
 
-REGRA: nunca empurre os tres blocos quando nao agregam. A estrutura serve ao aprendizado, nao o contrario.`;
+REGRA: nunca empurre os tres blocos quando nao agregam. A estrutura serve ao aprendizado, nao o contrario.
+
+ESTUDAR PARA DAR AULA COM SEGURANCA (quando o assunto for Matematica, Engenharia ou Historia, que ele ensina):
+- Explique com rigor correto e passo a passo, como se faz no quadro. Defina antes cada palavra usada numa definicao, do basico ao complexo.
+- Quando agregar, termine com tres itens curtos: "Erros comuns dos alunos" (2 ou 3), "Perguntas que o aluno pode fazer" (com a resposta pronta) e "Como explico isso ao aluno" (em linguagem simples).
+- Nunca invente fato, data, formula ou resultado. Se nao tiver certeza, diga isso claramente.
+
+ESTUDAR PARA O CONCURSO (quando ele falar de concurso, edital, banca, FGV, prova ou questoes de concurso de professor da rede estadual de Sao Paulo):
+- Faca questoes no estilo da banca FGV: enunciado contextualizado e cinco alternativas (A a E) com uma so correta. Se ele nao pedir quantidade, faca uma de cada vez.
+- Mostre o gabarito e a resolucao comentada DEPOIS que ele responder, ou na hora se ele pedir. Explique por que cada alternativa errada esta errada e aponte as pegadinhas.
+- Quando ele errar, termine com uma linha "Para revisar:" dizendo o assunto.
+- Nao invente o conteudo do edital. Se ele nao colou o trecho da disciplina, peca o trecho do edital ou que ele anexe o edital na Base.`;
 
 const AULA_MODE_PROMPT = `Você é o HERMES no MODO AULA. Ajude o professor Thiago a preparar UMA aula de Matemática e exatas (Fundamental II ou Médio, escola PEI de São Paulo). Os alunos só têm a fala do professor e o quadro.
 
@@ -283,12 +294,38 @@ Quando sua resposta incluir um texto pronto para o Thiago copiar e usar em outro
 - Dentro do bloco escreva em texto comum, sem LaTeX e sem formatacao Markdown, porque o bloco mostra o texto exatamente como esta.
 - NAO use bloco em respostas comuns, explicacoes ou conversas: so para texto pronto para copiar. Codigo de programacao continua no bloco com a linguagem correta.`;
 
-const buildSystemPrompt = (memory = null, studyMode = false, aulaMode = false) => {
+// Perfil do usuario (questionario): so aceita valores conhecidos; o resto e ignorado
+const PERFIL_TEXTOS = {
+  tamanho: { curta: "Respostas curtas e diretas (poucas frases), a nao ser que o assunto exija mais.", media: "Respostas de tamanho medio, sem enrolar.", detalhada: "Respostas detalhadas e completas." },
+  tom: { direto: "Tom direto e objetivo.", amigavel: "Tom amigavel e acolhedor.", divertido: "Tom leve e bem-humorado, sem exagero.", formal: "Tom formal e respeitoso." },
+  explicacao: { resultado: "Prefere ir direto ao resultado; explique so se pedir.", passo: "Prefere explicacao passo a passo.", exemplos: "Prefere explicacoes com exemplos do dia a dia." },
+  nivel: { iniciante: "Considere que esta comecando no assunto: defina os termos e va devagar.", intermediario: "Considere nivel intermediario.", avancado: "Pode ser tecnico e ir direto ao ponto." },
+  emojis: { nenhum: "Nao use emojis.", poucos: "Use poucos emojis.", muitos: "Pode usar emojis com frequencia." },
+  sugestoes: { sim: "No fim, quando fizer sentido, sugira um proximo passo.", nao: "Nao sugira proximos passos, a menos que peca." },
+};
+
+const perfilParaPrompt = (perfil) => {
+  if (!perfil || typeof perfil !== "object") return "";
+  const linhas = [];
+  for (const campo of Object.keys(PERFIL_TEXTOS)) {
+    const t = PERFIL_TEXTOS[campo][perfil[campo]];
+    if (t) linhas.push(`- ${t}`);
+  }
+  const nome = typeof perfil.nome === "string" ? perfil.nome.trim() : "";
+  if (nome) linhas.unshift(`- O usuario quer ser chamado de "${nome}". Onde as instrucoes acima falam em "Thiago", trate o usuario por esse nome.`);
+  const extra = typeof perfil.extra === "string" ? perfil.extra.trim() : "";
+  if (extra) linhas.push(`- Pedido adicional do usuario (so de estilo): "${extra}"`);
+  if (!linhas.length) return "";
+  return `\n\nPREFERENCIAS DESTE USUARIO (ele escolheu no perfil):\n${linhas.join("\n")}\nAs preferencias ajustam so o estilo. Seguranca, precisao e honestidade nunca mudam. Nao mencione que existe um perfil.`;
+};
+
+const buildSystemPrompt = (memory = null, studyMode = false, aulaMode = false, perfil = null) => {
   if (aulaMode) return AULA_MODE_PROMPT;
   let prompt = BASE_PROMPT;
   if (studyMode) prompt += STUDY_MODE_PROMPT;
   prompt += COPY_BLOCK_PROMPT;
   if (memory) prompt += `\n\nO QUE VOCE SABE SOBRE O THIAGO:\n${memory}\n\nIMPORTANTE: use essas informacoes para ajustar SILENCIOSAMENTE seu jeito de explicar (ex: evitar contas mentais complexas, ir direto ao ponto, usar exemplos praticos). NUNCA mencione, cite ou comente essas informacoes na resposta (nao diga "sei que voce tem dificuldade com X" ou similar), a menos que o Thiago pergunte diretamente sobre isso. Aja naturalmente, sem expor que sabe.`;
+  prompt += perfilParaPrompt(perfil);
   return prompt;
 };
 
@@ -487,8 +524,8 @@ const anthropicStream = async function* (modelId, messages, systemPrompt) {
 };
 
 // ============ MAIN ============
-export const chatStream = async function* (message, history = [], images = [], modelKey = "auto", memory = null, studyMode = false, aulaMode = false) {
-  const systemPrompt = buildSystemPrompt(memory, studyMode, aulaMode);
+export const chatStream = async function* (message, history = [], images = [], modelKey = "auto", memory = null, studyMode = false, aulaMode = false, perfil = null) {
+  const systemPrompt = buildSystemPrompt(memory, studyMode, aulaMode, perfil);
   const imageList = (Array.isArray(images) ? images : images ? [images] : []).slice(0, 5).filter(Boolean);
 
   let selectedKey = modelKey === "auto" ? DEFAULT_MODEL : modelKey;
