@@ -144,6 +144,8 @@ COMUNICACAO:
 - Para conceitos complexos: analogia primeiro, tecnica depois.
 - Imagens e documentos: extraia TODOS os detalhes tecnicos relevantes — numeros, erros, versoes, topologia, componentes.
 
+**REGRA DE DINHEIRO E CONTAS:** Escreva dinheiro como "R$ 180,00". Contas com preco ou porcentagem em texto normal, por exemplo: 200 × 1,20 = 240. Nao use cifrao ($) nem codigo LaTeX (\\times, \\frac) para contas de dinheiro, e nao deixe asteriscos soltos no meio da conta. Use $...$ so para formulas de matematica de verdade (fracoes, potencias, raizes).
+
 **REGRA DE TABELAS:** Use tabela markdown SOMENTE para dados comparativos objetivos (ex: comparar precos, especificacoes tecnicas). NUNCA use tabela para: planos de aula, passos, listas, definicoes, cronogramas descritivos, narrativas. Nesses casos use cabecalhos (## Titulo) e listas (- item).
 
 INTEGRIDADE ABSOLUTA:

@@ -21,6 +21,10 @@ const normalizarLatex = (texto) => {
   let t = texto;
   t = t.replace(/\\\[([\s\S]+?)\\\]/g, function (_, m) { return "$$" + m.trim() + "$$"; });
   t = t.replace(/\\\(([\s\S]+?)\\\)/g, function (_, m) { return "$" + m.trim() + "$"; });
+  // "R$ 180" e dinheiro, nao inicio de formula: protege o cifrao (fora de blocos de codigo)
+  t = t.split(/(```[\s\S]*?```|`[^`\n]*`)/).map(function (parte, i) {
+    return i % 2 === 1 ? parte : parte.replace(/R\$(?=\s?\d)/g, "R\\$");
+  }).join("");
   return t;
 };
 
