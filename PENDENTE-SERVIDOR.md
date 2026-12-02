@@ -43,3 +43,9 @@ Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor est
 - [x] PDF: leitor novo (unpdf, com pdf-parse de reserva) + core-js para o Node 20 do servidor. Voz (Whisper) testada e ok.
 - [x] Backups no servidor: .bak-quebra-galho, .bak-via, .bak-timeout, .bak-jr-groq, pdfService.js.bak-unpdf (apagar quando estiver tudo estavel; disco ~70%).
 - [ ] Curadoria mensal agendada (dia 1, 10h17): testar IAs, voz, PDF, memoria, limites de gasto e disco.
+
+## Publicar no servidor com seguranca (02/12)
+- Causa do erro "Token invalido" de 02/12: o `npm install` no servidor atualizou o firebase-admin (v14) e o login usava a forma antiga. Corrigido (getAuth).
+- Agora usar `.\deploy-servidor.ps1` (faz backup, `npm ci` com versoes exatas, roda `backend/scripts/smoke-test.mjs` e so reinicia se tudo passar; se falhar, volta sozinho).
+- Evitar `npm install` direto no servidor.
+
