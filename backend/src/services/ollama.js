@@ -591,18 +591,24 @@ const FREELLM_MODEL = process.env.FREELLM_MODEL || "free";
 const freellmStream = async function* (messages, info = {}) {
   const key = process.env.FREELLM_API_KEY;
   if (!key) throw new Error("FreeLLMAPI sem chave configurada");
+  // Tempo maximo: 30 s para a resposta COMECAR (senao pergunta ao usuario) e 120 s no total
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), Number(process.env.FREELLM_START_MS) || 30000);
+  try {
   const response = await fetch(FREELLM_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
     body: JSON.stringify({ model: FREELLM_MODEL, messages, stream: true }),
-    signal: AbortSignal.timeout(90000),
+    signal: ctrl.signal,
   });
   if (!response.ok) throw new Error(`FreeLLMAPI erro ${response.status}`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let resto = "";
+  let comecou = false;
   while (true) {
     const { done, value } = await reader.read();
+    if (!comecou) { comecou = true; clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), 120000); }
     if (done) break;
     resto += decoder.decode(value, { stream: true });
     const linhas = resto.split("\n");
@@ -617,6 +623,7 @@ const freellmStream = async function* (messages, info = {}) {
       } catch {}
     }
   }
+  } finally { clearTimeout(timer); }
 };
 
 // ============ MAIN ============
