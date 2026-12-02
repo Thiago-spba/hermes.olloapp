@@ -114,7 +114,7 @@ const isRefusalText = (text) => {
 
 export const MODELS = {
   "thiago-analiza":     { provider: "cohere",    id: "command-a-03-2025",       name: "🔎 Thiago Analiza",       free: true },
-  "thiago-jr":          { provider: "mistral",   id: "mistral-small-latest",    name: "⚙️ Thiago Jr",           free: true },
+  "thiago-jr":          { provider: "groq",      id: process.env.JR_MODEL || "openai/gpt-oss-20b", name: "⚙️ Thiago Jr",           free: true },
   "thiago-senior":      { provider: "groq",      id: "openai/gpt-oss-120b", name: "🧠 Thiago Sênior",       free: true },
   "thiago-doutor":      { provider: "anthropic", id: "claude-haiku-4-5-20251001",        name: "🎓 Thiago Doutor",       free: false },
   "thiago-especialista":{ provider: "anthropic", id: "claude-sonnet-4-6",       name: "🔬 Thiago Especialista", free: false },
@@ -408,6 +408,8 @@ const groqRequest = async (modelId, messages) => {
     signal: AbortSignal.timeout(120000)
   });
 };
+
+const aTexto = (msgs) => msgs.map(m => ({ ...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "") }));
 
 const groqStream = async function* (modelId, messages) {
   const response = await groqRequest(modelId, messages);
@@ -726,7 +728,7 @@ export const chatStream = async function* (message, history = [], images = [], m
     } catch (err) {
       console.error("[ANTHROPIC ERROR]", err.message || err);
       yield `_(Thiago Doutor indisponivel — usando Thiago Jr como fallback)_\n\n`;
-      yield* mistralStream("mistral-small-latest", messages);
+      yield* groqStream(MODELS["thiago-jr"].id, aTexto(messages));
     }
   } else if (model.provider === "mistral") {
     let buffer = "";
@@ -757,14 +759,14 @@ export const chatStream = async function* (message, history = [], images = [], m
       if (err.message && (err.message.includes("429") || err.message.includes("422") || err.message.includes("rate") || err.message.includes("NO_VALID"))) {
         yield `\n\n> 🔄 *${model.name} atingiu o limite — continuando com ⚙️ Thiago Jr.*\n\n`;
         const safe = messages.map(m => ({...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "")}));
-        yield* mistralStream(MODELS["thiago-jr"].id, safe);
+        yield* groqStream(MODELS["thiago-jr"].id, safe);
         return;
       } else { throw err; }
     }
     if (recusou) {
       yield `\n\n> 🔄 *${model.name} recusou o pedido — continuando com ⚙️ Thiago Jr.*\n\n`;
       const safe = messages.map(m => ({...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "")}));
-      yield* mistralStream(MODELS["thiago-jr"].id, safe);
+      yield* groqStream(MODELS["thiago-jr"].id, safe);
     }
   } else {
     const FALLBACK_QUEUE = ["thiago-analiza","thiago-jr","thiago-senior","thiago-doutor","thiago-especialista","thiago-supremo"];
@@ -819,11 +821,11 @@ export const chat = async (message, history = [], images = [], modelKey = "auto"
 
 export const extractMemoryFacts = async (userMessage, assistantResponse) => {
   try {
-    const response = await fetch(MISTRAL_URL, {
+    const response = await fetch(GROQ_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${MISTRAL_API_KEY}` },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${GROQ_API_KEY}` },
       body: JSON.stringify({
-        model: "mistral-small-latest",
+        model: MODELS["thiago-jr"].id,
         messages: [
           { role: "system", content: `Voce e um extrator de fatos. Analise a conversa e extraia APENAS fatos pessoais importantes sobre o usuario. Retorne APENAS JSON valido: [{"key":"nome_do_fato","value":"valor"}]. Se nao houver fatos, retorne [].` },
           { role: "user", content: `Usuario disse: "${userMessage}"\nAssistente respondeu: "${assistantResponse.substring(0, 500)}"` }
