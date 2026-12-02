@@ -18,11 +18,14 @@ if ($LASTEXITCODE -ne 0) { Write-Host "git pull falhou." -ForegroundColor Red; e
 
 Write-Host "2/5 Fazendo backup no servidor..." -ForegroundColor Cyan
 $bk = "cd $dest && mkdir -p ../backups && tar czf ../backups/deploy-$stamp.tgz src scripts package.json package-lock.json 2>/dev/null; ls ../backups | tail -n 3"
-$bk | ssh -i $key $srv "bash -s"
+($bk -replace "`r","") | ssh -i $key $srv "bash -s"
+if ($LASTEXITCODE -ne 0) { Write-Host "Nao consegui falar com o servidor (nada foi alterado). Tente de novo em 1 minuto." -ForegroundColor Red; exit 1 }
 
 Write-Host "3/5 Copiando arquivos..." -ForegroundColor Cyan
 scp -i $key "$raiz\backend\package.json" "$raiz\backend\package-lock.json" "${srv}:$dest/"
+if ($LASTEXITCODE -ne 0) { Write-Host "Copia falhou (nada foi reiniciado). Tente de novo em 1 minuto." -ForegroundColor Red; exit 1 }
 scp -i $key -r "$raiz\backend\src" "$raiz\backend\scripts" "${srv}:$dest/"
+if ($LASTEXITCODE -ne 0) { Write-Host "Copia falhou (nada foi reiniciado). Tente de novo em 1 minuto." -ForegroundColor Red; exit 1 }
 
 Write-Host "4/5 Instalando versoes exatas e testando..." -ForegroundColor Cyan
 $remoto = @"
@@ -42,5 +45,6 @@ pm2 list | grep -E "online|errored"
 ls ../backups/deploy-*.tgz | head -n -5 | xargs -r rm -f
 "@
 ($remoto -replace "`r","") | ssh -i $key $srv "bash -s"
-if ($LASTEXITCODE -ne 0) { Write-Host "5/5 NAO publicado: o teste falhou e o servidor voltou ao estado anterior." -ForegroundColor Red; exit 1 }
+if ($LASTEXITCODE -eq 3) { Write-Host "5/5 NAO publicado: o teste falhou e o servidor voltou ao estado anterior." -ForegroundColor Red; exit 1 }
+if ($LASTEXITCODE -ne 0) { Write-Host "5/5 Falha de conexao com o servidor: nada foi reiniciado. Tente de novo em 1 minuto." -ForegroundColor Red; exit 1 }
 Write-Host "5/5 Publicado com sucesso." -ForegroundColor Green
