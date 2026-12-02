@@ -186,6 +186,8 @@ const FileCard = ({ file, isDark }) => {
 
 // Aviso do servidor: a IA gratuita falhou e o usuario escolhe para qual IA ir
 const MARCADOR_ESCOLHER_IA = "⟦ESCOLHER_IA⟧";
+// Rotulo "via <modelo>" que o servidor poe no fim das respostas da Quebra-Galho
+const VIA_RE = /\n*⟦VIA:([^⟧]*)⟧/;
 const OPCOES_OUTRA_IA = [
   ["thiago-jr", "⚙️ Thiago Jr", "grátis"],
   ["thiago-analiza", "🔎 Thiago Analiza", "grátis"],
@@ -195,7 +197,9 @@ const OPCOES_OUTRA_IA = [
 
 const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false, podeEscolher = false, onEscolherIA }) => {
   const temEscolha = message.role === "assistant" && (message.content || "").includes(MARCADOR_ESCOLHER_IA);
-  const conteudoVisivel = temEscolha ? (message.content || "").split(MARCADOR_ESCOLHER_IA).join("").trimEnd() : (message.content || "");
+  const viaModelo = message.role === "assistant" ? ((message.content || "").match(VIA_RE) || [])[1] : null;
+  const textoPuro = (message.content || "").replace(new RegExp(VIA_RE.source, "g"), "");
+  const conteudoVisivel = temEscolha ? textoPuro.split(MARCADOR_ESCOLHER_IA).join("").trimEnd() : textoPuro;
   const [escolheu, setEscolheu] = useState(false);
   const isUser = message.role === "user";
   const isError = message.role === "error";
@@ -209,7 +213,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
     if (gradeEstado === "salvando") return;
     setGradeEstado("salvando");
     try {
-      await saveGrade(paraTextoLimpo(message.content || ""));
+      await saveGrade(paraTextoLimpo(textoPuro));
       setGradeEstado("salva");
     } catch {
       setGradeEstado("erro");
@@ -219,7 +223,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
 
   // Copia a mensagem inteira em texto limpo (sem #, ** e $; matematica como no quadro)
   const handleCopyMsg = async () => {
-    const text = paraTextoLimpo(message.content || "");
+    const text = paraTextoLimpo(textoPuro);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -250,7 +254,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
       if (paused) window.speechSynthesis.resume();
       else window.speechSynthesis.pause();
     } else {
-      const u = new SpeechSynthesisUtterance(message.content);
+      const u = new SpeechSynthesisUtterance(textoPuro);
       if (window.hermesVoice) {
         u.voice = window.hermesVoice;
         u.lang = window.hermesVoice.lang;
@@ -384,6 +388,9 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                   {normalizarLatex(conteudoVisivel)}
                 </ReactMarkdown>
               </div>
+            )}
+            {viaModelo && (
+              <div style={{ marginTop: "6px", fontSize: "11px", opacity: 0.6 }}>via {viaModelo}</div>
             )}
             {temEscolha && podeEscolher && !escolheu && onEscolherIA && (
               <div style={{ margin: "10px 0 4px", padding: "12px 14px", borderRadius: "12px", border: `1px solid ${docMode ? "#ccc" : isDark ? "rgba(0,229,170,0.25)" : "rgba(0,150,100,0.4)"}`, background: isDark ? "rgba(0,0,0,0.25)" : "rgba(255,255,255,0.7)", color: isDark ? "#e0f5f0" : "#071a14" }}>

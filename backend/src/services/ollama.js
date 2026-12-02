@@ -124,6 +124,8 @@ export const MODELS = {
 
 // Marcador no fim da resposta: o site troca por botoes "quer tentar outra IA?"
 export const MARCADOR_ESCOLHER_IA = "⟦ESCOLHER_IA⟧";
+// Rotulo "via <modelo>" (so Quebra-Galho): mostra qual modelo respondeu de verdade
+export const VIA_RE = /\n*⟦VIA:[^⟧]*⟧/g;
 
 const DEFAULT_MODEL = "thiago-doutor";
 
@@ -586,7 +588,7 @@ const anthropicStream = async function* (modelId, messages, systemPrompt) {
 const FREELLM_URL = process.env.FREELLM_URL || "http://127.0.0.1:3101/v1/chat/completions";
 const FREELLM_MODEL = process.env.FREELLM_MODEL || "free";
 
-const freellmStream = async function* (messages) {
+const freellmStream = async function* (messages, info = {}) {
   const key = process.env.FREELLM_API_KEY;
   if (!key) throw new Error("FreeLLMAPI sem chave configurada");
   const response = await fetch(FREELLM_URL, {
@@ -608,7 +610,9 @@ const freellmStream = async function* (messages) {
     for (const linha of linhas) {
       if (!linha.startsWith("data: ") || linha.includes("[DONE]")) continue;
       try {
-        const token = JSON.parse(linha.slice(6)).choices?.[0]?.delta?.content;
+        const obj = JSON.parse(linha.slice(6));
+        if (obj.model && !info.modelo) info.modelo = String(obj.model).replace(/[^\w.:\/-]/g, "").slice(0, 60);
+        const token = obj.choices?.[0]?.delta?.content;
         if (token) yield token;
       } catch {}
     }
@@ -621,7 +625,7 @@ export const chatStream = async function* (message, history = [], images = [], m
   const systemPrompt = ehLivre ? buildFreePrompt(studyMode, aulaMode, perfil) : buildSystemPrompt(memory, studyMode, aulaMode, perfil);
   // o aviso "escolher outra IA" nao entra no historico enviado as IAs
   history = (Array.isArray(history) ? history : []).map((m) =>
-    typeof m?.content === "string" && m.content.includes(MARCADOR_ESCOLHER_IA) ? { ...m, content: m.content.split(MARCADOR_ESCOLHER_IA).join("").trim() } : m);
+    typeof m?.content === "string" && (m.content.includes(MARCADOR_ESCOLHER_IA) || m.content.includes("⟦VIA:")) ? { ...m, content: m.content.split(MARCADOR_ESCOLHER_IA).join("").replace(VIA_RE, "").trim() } : m);
   const imageList = (Array.isArray(images) ? images : images ? [images] : []).slice(0, 5).filter(Boolean);
 
   let selectedKey = modelKey === "auto" ? DEFAULT_MODEL : modelKey;
@@ -700,8 +704,10 @@ export const chatStream = async function* (message, history = [], images = [], m
     let buffer = "";
     let falhou = false;
     try {
-      for await (const token of freellmStream(textoSimples)) { buffer += token; yield token; }
+      const info = {};
+      for await (const token of freellmStream(textoSimples, info)) { buffer += token; yield token; }
       falhou = buffer.trim() === "" || isRefusalText(buffer);
+      if (!falhou && info.modelo) yield `\n\n⟦VIA:${info.modelo}⟧`;
     } catch (err) {
       console.error("[FREELLM ERROR]", err.message || err);
       falhou = true;

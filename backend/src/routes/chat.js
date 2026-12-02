@@ -1,7 +1,7 @@
 import { Router } from "express"
 import auth from "../middleware/auth.js"
 import { validateChat } from "../middleware/sanitize.js"
-import { chatStream, extractMemoryFacts, normalizeStyle, MARCADOR_ESCOLHER_IA } from "../services/ollama.js"
+import { chatStream, extractMemoryFacts, normalizeStyle, MARCADOR_ESCOLHER_IA, VIA_RE } from "../services/ollama.js"
 import { transcribeAudio } from "../services/whisper.js"
 import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade, getPerfil, savePerfil, deletePerfil } from "../services/database.js"
 import { findRelevantChunks } from "../services/pdfService.js"
@@ -122,6 +122,9 @@ router.post("/", auth, validateChat, async (req, res) => {
       // O aviso "escolher outra IA" nao passa pelo humanizador: tira antes e poe de volta no fim
       const temAviso = fullResponse.includes(MARCADOR_ESCOLHER_IA)
       if (temAviso) fullResponse = fullResponse.split(MARCADOR_ESCOLHER_IA).join("").trimEnd()
+      // o rotulo "via modelo" tambem nao passa pelo humanizador
+      const via = (fullResponse.match(VIA_RE) || []).join("")
+      if (via) fullResponse = fullResponse.replace(VIA_RE, "").trimEnd()
 
       // FASE 2: normaliza via Groq com streaming e repassa tokens ao frontend
       let normalizedResponse = ""
@@ -132,6 +135,10 @@ router.post("/", auth, validateChat, async (req, res) => {
 `)
       }
       fullResponse = normalizedResponse || fullResponse
+      if (via) {
+        fullResponse += via
+        res.write(`data: ${JSON.stringify({ token: via })}\n\n`)
+      }
       if (temAviso) {
         const aviso = `\n\n${MARCADOR_ESCOLHER_IA}`
         fullResponse += aviso
@@ -156,7 +163,7 @@ router.post("/", auth, validateChat, async (req, res) => {
 
     // Extração de memória roda em background com a resposta final
     if (message && responseToSave && !imageList.length) {
-      extractMemoryFacts(message, responseToSave).then(facts => {
+      extractMemoryFacts(message, responseToSave.replace(VIA_RE, "")).then(facts => {
         for (const fact of facts) {
           if (fact.key && fact.value) {
             saveMemory(userId, fact.key, fact.value)
