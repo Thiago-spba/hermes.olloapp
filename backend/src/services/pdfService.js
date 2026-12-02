@@ -14,6 +14,14 @@ const escapeRegex = (str) => {
 
 export const extractPdfText = async (base64Data) => {
   const buffer = Buffer.from(base64Data, "base64");
+  try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    const pdf = await getDocumentProxy(new Uint8Array(buffer));
+    const { text } = await extractText(pdf, { mergePages: true });
+    if (text && text.trim()) return text;
+  } catch (e) {
+    console.warn("unpdf falhou, usando pdf-parse:", e.message);
+  }
   const data = await pdfParse(buffer);
   return data.text;
 };
