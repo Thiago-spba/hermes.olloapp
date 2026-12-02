@@ -1,6 +1,25 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { MODELS, API_URL } from "../services/api";
 
+
+// Quebra-Galho: o nome alterna com "Estagiário" (parado se a pessoa desliga animações)
+const NOMES_LIVRE = ["🛠️ Quebra-Galho", "🎒 Estagiário"];
+const NomeModelo = ({ modelKey, name }) => {
+  const [i, setI] = useState(0);
+  const [vis, setVis] = useState(true);
+  const livre = modelKey === "thiago-quebra-galho";
+  useEffect(() => {
+    if (!livre || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let t2;
+    const t = setInterval(() => {
+      setVis(false);
+      t2 = setTimeout(() => { setI((x) => (x + 1) % NOMES_LIVRE.length); setVis(true); }, 250);
+    }, 3500);
+    return () => { clearInterval(t); clearTimeout(t2); };
+  }, [livre]);
+  if (!livre) return <>{name}</>;
+  return <span style={{ transition: "opacity 0.25s", opacity: vis ? 1 : 0 }}>{NOMES_LIVRE[i]}</span>;
+};
 
 const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
   const [open, setOpen] = useState(false);
@@ -217,7 +236,7 @@ const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
           whiteSpace: "nowrap",
         }}
       >
-        <span>{current.name}</span>
+        <span><NomeModelo modelKey={selectedModel} name={current.name} /></span>
         <span style={{ fontSize: "9px", opacity: 0.7 }}>
           {open ? "▲" : "▼"}
         </span>
@@ -300,8 +319,9 @@ const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
                 }
               >
                 <span>
-                  {model.name}
+                  <NomeModelo modelKey={key} name={model.name} />
                   {key === "thiago-supremo" ? " 🔒" : ""}
+                  {key === "thiago-quebra-galho" && <span style={{ fontSize: "10px", opacity: 0.65 }}> · sem dados pessoais</span>}
                 </span>
                 <span
                   style={{

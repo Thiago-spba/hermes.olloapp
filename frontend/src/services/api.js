@@ -166,6 +166,7 @@ export const MODELS = {
   "thiago-doutor":       { name: "🎓 Thiago Doutor",       provider: "anthropic", free: false },
   "thiago-especialista": { name: "🔬 Thiago Especialista", provider: "anthropic", free: false },
   "thiago-supremo":      { name: "👑 Thiago Supremo",      provider: "anthropic", free: false },
+  "thiago-quebra-galho": { name: "🛠️ Quebra-Galho",        provider: "livre",     free: true },
 }
 
 // --- BASE DE CONHECIMENTO ---

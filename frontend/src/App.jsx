@@ -417,6 +417,21 @@ const App = () => {
     setShowProjects(false);
   };
 
+  // IA gratuita falhou: o usuario escolhe outra IA e a ultima pergunta e enviada de novo
+  const [reenviar, setReenviar] = useState(null);
+  const handleEscolherIA = (key) => {
+    const ultima = [...messages].reverse().find((m) => m.role === "user");
+    if (!ultima || !ultima.content) return;
+    changeModel(key);
+    setReenviar({ key, text: ultima.content });
+  };
+  useEffect(() => {
+    if (reenviar && selectedModel === reenviar.key) {
+      sendUserMessage(reenviar.text);
+      setReenviar(null);
+    }
+  }, [reenviar, selectedModel, sendUserMessage]);
+
   const handleSendMessage = (text, file, audio, useRAG) => {
     sendUserMessage(text, file, audio, useRAG);
   };
@@ -604,9 +619,9 @@ const App = () => {
           <WelcomeScreen isDark={isDark} />
         ) : (
           <>
-            {messages.map((message) => (
+            {messages.map((message, idx) => (
               <div key={message.id}>
-                <ChatMessage message={message} isDark={isDark} docMode={docMode} ajudanteMode={ajudanteMode} />
+                <ChatMessage message={message} isDark={isDark} docMode={docMode} ajudanteMode={ajudanteMode} podeEscolher={idx === messages.length - 1 && !isLoading} onEscolherIA={handleEscolherIA} />
               </div>
             ))}
             {isLoading && (

@@ -119,7 +119,11 @@ export const MODELS = {
   "thiago-doutor":      { provider: "anthropic", id: "claude-haiku-4-5-20251001",        name: "🎓 Thiago Doutor",       free: false },
   "thiago-especialista":{ provider: "anthropic", id: "claude-sonnet-4-6",       name: "🔬 Thiago Especialista", free: false },
   "thiago-supremo":     { provider: "anthropic", id: "claude-opus-4-8",         name: "👑 Thiago Supremo",      free: false },
+  "thiago-quebra-galho":{ provider: "livre",     id: "free",                    name: "🛠️ Quebra-Galho",        free: true },
 };
+
+// Marcador no fim da resposta: o site troca por botoes "quer tentar outra IA?"
+export const MARCADOR_ESCOLHER_IA = "⟦ESCOLHER_IA⟧";
 
 const DEFAULT_MODEL = "thiago-doutor";
 
@@ -353,6 +357,27 @@ const perfilParaPrompt = (perfil) => {
   return `\n\nPREFERENCIAS DESTE USUARIO (ele escolheu no perfil):\n${linhas.join("\n")}\nAs preferencias ajustam so o estilo. Seguranca, precisao e honestidade nunca mudam. Nao mencione que existe um perfil.`;
 };
 
+// IA gratuita (Quebra-Galho): prompt curto e SEM dados pessoais (sem memoria, nome, grade, familia)
+const perfilSoEstilo = (perfil) => {
+  if (!perfil || typeof perfil !== "object") return null;
+  const o = {};
+  for (const k of ["tamanho", "tamanho2", "tom", "tom2", "explicacao", "explicacao2", "nivel", "emojis", "sugestoes", "primeiraResposta"]) {
+    if (perfil[k]) o[k] = perfil[k];
+  }
+  return o;
+};
+
+const FREE_BASE_PROMPT = `Voce e o Hermes, um assistente de IA. Responda em portugues brasileiro, em linguagem simples e clara, direto ao ponto, no menor tamanho que resolva a pergunta. So aprofunde se pedirem. Nunca invente: se nao tiver certeza, diga. Dinheiro escreva como "R$ 180,00" e contas de preco em texto normal (200 × 1,20 = 240), sem cifrao nem LaTeX; use $...$ so para formulas de matematica de verdade. Nao deixe asteriscos soltos.`;
+
+const buildFreePrompt = (studyMode = false, aulaMode = false, perfil = null) => {
+  if (aulaMode) return AULA_MODE_PROMPT;
+  let prompt = FREE_BASE_PROMPT;
+  if (studyMode) prompt += STUDY_MODE_PROMPT;
+  prompt += COPY_BLOCK_PROMPT;
+  prompt += perfilParaPrompt(perfilSoEstilo(perfil));
+  return prompt;
+};
+
 const buildSystemPrompt = (memory = null, studyMode = false, aulaMode = false, perfil = null) => {
   if (aulaMode) return AULA_MODE_PROMPT;
   let prompt = BASE_PROMPT;
@@ -557,13 +582,50 @@ const anthropicStream = async function* (modelId, messages, systemPrompt) {
   }
 };
 
+// ============ FREELLMAPI (IAs gratuitas, so dentro do servidor) ============
+const FREELLM_URL = process.env.FREELLM_URL || "http://127.0.0.1:3101/v1/chat/completions";
+const FREELLM_MODEL = process.env.FREELLM_MODEL || "free";
+
+const freellmStream = async function* (messages) {
+  const key = process.env.FREELLM_API_KEY;
+  if (!key) throw new Error("FreeLLMAPI sem chave configurada");
+  const response = await fetch(FREELLM_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
+    body: JSON.stringify({ model: FREELLM_MODEL, messages, stream: true }),
+    signal: AbortSignal.timeout(90000),
+  });
+  if (!response.ok) throw new Error(`FreeLLMAPI erro ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let resto = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    resto += decoder.decode(value, { stream: true });
+    const linhas = resto.split("\n");
+    resto = linhas.pop() || "";
+    for (const linha of linhas) {
+      if (!linha.startsWith("data: ") || linha.includes("[DONE]")) continue;
+      try {
+        const token = JSON.parse(linha.slice(6)).choices?.[0]?.delta?.content;
+        if (token) yield token;
+      } catch {}
+    }
+  }
+};
+
 // ============ MAIN ============
 export const chatStream = async function* (message, history = [], images = [], modelKey = "auto", memory = null, studyMode = false, aulaMode = false, perfil = null) {
-  const systemPrompt = buildSystemPrompt(memory, studyMode, aulaMode, perfil);
+  const ehLivre = modelKey === "thiago-quebra-galho";
+  const systemPrompt = ehLivre ? buildFreePrompt(studyMode, aulaMode, perfil) : buildSystemPrompt(memory, studyMode, aulaMode, perfil);
+  // o aviso "escolher outra IA" nao entra no historico enviado as IAs
+  history = (Array.isArray(history) ? history : []).map((m) =>
+    typeof m?.content === "string" && m.content.includes(MARCADOR_ESCOLHER_IA) ? { ...m, content: m.content.split(MARCADOR_ESCOLHER_IA).join("").trim() } : m);
   const imageList = (Array.isArray(images) ? images : images ? [images] : []).slice(0, 5).filter(Boolean);
 
   let selectedKey = modelKey === "auto" ? DEFAULT_MODEL : modelKey;
-  if (imageList.length && (MODELS[selectedKey]?.provider === "groq" || MODELS[selectedKey]?.provider === "mistral" || MODELS[selectedKey]?.provider === "cohere")) {
+  if (imageList.length && (MODELS[selectedKey]?.provider === "groq" || MODELS[selectedKey]?.provider === "mistral" || MODELS[selectedKey]?.provider === "cohere" || MODELS[selectedKey]?.provider === "livre")) {
     const oldName = MODELS[selectedKey]?.name || selectedKey;
     selectedKey = "thiago-doutor";
     yield `> 📷 *${oldName} não suporta imagens — redirecionando para 🎓 Thiago Doutor.*\n\n`;
@@ -598,6 +660,7 @@ export const chatStream = async function* (message, history = [], images = [], m
   if (model.provider === "groq") maxContextWindow = 100000;      // Llama 3.3 tem teto de 128k
   else if (model.provider === "cohere") maxContextWindow = 90000; // Command-R tem teto de 128k
   else if (model.provider === "mistral") maxContextWindow = 30000;// Mistral tem teto de 32k
+  else if (model.provider === "livre") maxContextWindow = 12000;  // IA gratuita: contexto curto (mais rapido, cota dura mais)
 
   const limitedHistory = model.provider === "anthropic"
     ? history.filter(m => m.content) // Anthropic gerencia nativamente
@@ -631,7 +694,20 @@ export const chatStream = async function* (message, history = [], images = [], m
   }
 
   // FALLBACK INTELIGENTE
-  if (model.provider === "anthropic") {
+  if (model.provider === "livre") {
+    // IA gratuita: se falhar, NAO troca sozinha; pergunta ao usuario para qual IA ir
+    const textoSimples = messages.map(m => ({ ...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "") }));
+    let buffer = "";
+    let falhou = false;
+    try {
+      for await (const token of freellmStream(textoSimples)) { buffer += token; yield token; }
+      falhou = buffer.trim() === "" || isRefusalText(buffer);
+    } catch (err) {
+      console.error("[FREELLM ERROR]", err.message || err);
+      falhou = true;
+    }
+    if (falhou) yield `\n\n${MARCADOR_ESCOLHER_IA}`;
+  } else if (model.provider === "anthropic") {
     try {
       yield* anthropicStream(model.id, messages, systemPrompt);
     } catch (err) {

@@ -1,7 +1,7 @@
 import { Router } from "express"
 import auth from "../middleware/auth.js"
 import { validateChat } from "../middleware/sanitize.js"
-import { chatStream, extractMemoryFacts, normalizeStyle } from "../services/ollama.js"
+import { chatStream, extractMemoryFacts, normalizeStyle, MARCADOR_ESCOLHER_IA } from "../services/ollama.js"
 import { transcribeAudio } from "../services/whisper.js"
 import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade, getPerfil, savePerfil, deletePerfil } from "../services/database.js"
 import { findRelevantChunks } from "../services/pdfService.js"
@@ -119,6 +119,10 @@ router.post("/", auth, validateChat, async (req, res) => {
         fullResponse += token
       }
 
+      // O aviso "escolher outra IA" nao passa pelo humanizador: tira antes e poe de volta no fim
+      const temAviso = fullResponse.includes(MARCADOR_ESCOLHER_IA)
+      if (temAviso) fullResponse = fullResponse.split(MARCADOR_ESCOLHER_IA).join("").trimEnd()
+
       // FASE 2: normaliza via Groq com streaming e repassa tokens ao frontend
       let normalizedResponse = ""
       for await (const token of normalizeStyle(fullResponse)) {
@@ -128,6 +132,11 @@ router.post("/", auth, validateChat, async (req, res) => {
 `)
       }
       fullResponse = normalizedResponse || fullResponse
+      if (temAviso) {
+        const aviso = `\n\n${MARCADOR_ESCOLHER_IA}`
+        fullResponse += aviso
+        res.write(`data: ${JSON.stringify({ token: aviso })}\n\n`)
+      }
     } else {
       // Humanizacao desligada (padrao): streaming direto da resposta do modelo primario
       for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfilDaVez)) {

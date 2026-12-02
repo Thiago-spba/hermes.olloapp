@@ -44,7 +44,7 @@ export const validateChat = [
   body('modelKey')
     .optional()
     .isString()
-    .matches(/^(auto|thiago-analiza|thiago-jr|thiago-senior|thiago-doutor|thiago-especialista|thiago-supremo)$/)
+    .matches(/^(auto|thiago-analiza|thiago-jr|thiago-senior|thiago-doutor|thiago-especialista|thiago-supremo|thiago-quebra-galho)$/)
     .withMessage('Modelo invalido.'),
   
   body('studyMode')

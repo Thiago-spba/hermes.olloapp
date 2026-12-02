@@ -184,7 +184,19 @@ const FileCard = ({ file, isDark }) => {
   );
 };
 
-const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false }) => {
+// Aviso do servidor: a IA gratuita falhou e o usuario escolhe para qual IA ir
+const MARCADOR_ESCOLHER_IA = "⟦ESCOLHER_IA⟧";
+const OPCOES_OUTRA_IA = [
+  ["thiago-jr", "⚙️ Thiago Jr", "grátis"],
+  ["thiago-analiza", "🔎 Thiago Analiza", "grátis"],
+  ["thiago-senior", "🧠 Thiago Sênior", "grátis"],
+  ["thiago-doutor", "🎓 Thiago Doutor", "usa crédito"],
+];
+
+const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false, podeEscolher = false, onEscolherIA }) => {
+  const temEscolha = message.role === "assistant" && (message.content || "").includes(MARCADOR_ESCOLHER_IA);
+  const conteudoVisivel = temEscolha ? (message.content || "").split(MARCADOR_ESCOLHER_IA).join("").trimEnd() : (message.content || "");
+  const [escolheu, setEscolheu] = useState(false);
   const isUser = message.role === "user";
   const isError = message.role === "error";
   const isThinking = message.role === "thinking";
@@ -369,8 +381,23 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                     th({ children, ...props }) { return <TableContext.Provider value={true}><th {...props}>{children}</th></TableContext.Provider>; },
                     }}
                 >
-                  {normalizarLatex(message.content || "")}
+                  {normalizarLatex(conteudoVisivel)}
                 </ReactMarkdown>
+              </div>
+            )}
+            {temEscolha && podeEscolher && !escolheu && onEscolherIA && (
+              <div style={{ margin: "10px 0 4px", padding: "12px 14px", borderRadius: "12px", border: `1px solid ${docMode ? "#ccc" : isDark ? "rgba(0,229,170,0.25)" : "rgba(0,150,100,0.4)"}`, background: isDark ? "rgba(0,0,0,0.25)" : "rgba(255,255,255,0.7)", color: isDark ? "#e0f5f0" : "#071a14" }}>
+                <div style={{ fontSize: "14px", fontWeight: 600, marginBottom: "8px" }}>🛠️ A Quebra-Galho não conseguiu responder agora. Quer tentar com outra IA?</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  {OPCOES_OUTRA_IA.map(([k, nome, nota]) => (
+                    <button key={k} onClick={() => { setEscolheu(true); onEscolherIA(k); }} style={{ padding: "7px 12px", borderRadius: "18px", border: `1px solid ${isDark ? "#143d2e" : "#b0ddd4"}`, background: "transparent", color: "inherit", fontSize: "13px", cursor: "pointer" }}>
+                      {nome} <span style={{ fontSize: "11px", opacity: 0.65 }}>· {nota}</span>
+                    </button>
+                  ))}
+                  <button onClick={() => { setEscolheu(true); onEscolherIA("thiago-quebra-galho"); }} style={{ padding: "7px 12px", borderRadius: "18px", border: `1px dashed ${isDark ? "#143d2e" : "#b0ddd4"}`, background: "transparent", color: "inherit", fontSize: "13px", cursor: "pointer" }}>
+                    ↻ Tentar de novo
+                  </button>
+                </div>
               </div>
             )}
             <div
