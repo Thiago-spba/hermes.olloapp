@@ -15,6 +15,8 @@ const escapeRegex = (str) => {
 export const extractPdfText = async (base64Data) => {
   const buffer = Buffer.from(base64Data, "base64");
   try {
+    await import("core-js/actual/iterator/index.js");
+    await import("core-js/actual/promise/with-resolvers.js");
     const { extractText, getDocumentProxy } = await import("unpdf");
     const pdf = await getDocumentProxy(new Uint8Array(buffer));
     const { text } = await extractText(pdf, { mergePages: true });
