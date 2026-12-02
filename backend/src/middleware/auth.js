@@ -13,6 +13,7 @@ const auth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      console.warn("[auth] requisicao sem token (o site nao enviou login)")
       return res.status(401).json({ error: "Token invalido." })
     }
     const token = authHeader.split("Bearer ")[1]
@@ -25,6 +26,7 @@ const auth = async (req, res, next) => {
     req.user = { id: decoded.uid, email: decoded.email }
     next()
   } catch (err) {
+    console.warn("[auth] token recusado:", err.code || "", String(err.message || "").slice(0, 160))
     return res.status(401).json({ error: "Token invalido." })
   }
 }
