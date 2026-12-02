@@ -113,6 +113,12 @@ npm start
 
 ---
 
+## 🚀 Publicando atualizações
+
+Use sempre o script seguro (faz backup, testa e só então reinicia). Passo a passo em [`docs/PUBLICAR.md`](docs/PUBLICAR.md).
+
+---
+
 ## 🩺 Manutenção
 
 Uma vez por mês é feita uma **curadoria**: testar todas as IAs, voz, PDF e memória, conferir limites de gasto e espaço do servidor. Planos gratuitos mudam sem aviso, então vale conferir sempre.
