@@ -27,3 +27,10 @@ Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor est
 ## Perfil: 2a opcao (30/11)
 - Servidor: enviar routes/chat.js e services/ollama.js de novo (2a opcao de tamanho/tom/explicacao, pergunta unica na 1a resposta).
 - Site: publicar depois (botao claro/escuro e 1a/2a opcao no Meu perfil).
+
+## IA Quebra-Galho (FreeLLMAPI) - 01/12
+- [x] No ar: servidor (chat.js, ollama.js, sanitize.js; .env com FREELLM_API_KEY e FREELLM_MODEL=auto) e site publicado.
+- [ ] Agora: cadastrar no painel do FreeLLMAPI (aba Chaves) as chaves do OpenRouter e do Google AI Studio.
+- [ ] Depois (combinado): Cerebras (rapido) e, se faltar cota, Cloudflare / NVIDIA / HuggingFace.
+- [ ] Anotar o "orcamento mensal de tokens" da pagina Modelos para calcular quantos prompts cabem.
+- Cuidado: nao reaproveitar chaves de Groq/Mistral/Cohere (dividem a cota com as IAs atuais do Hermes).
