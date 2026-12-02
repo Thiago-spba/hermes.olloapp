@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300">
+  <style>
+    .b{fill:#0b1740;stroke:#00e5ff;stroke-width:1.5}
+    .t{font-family:Segoe UI,Arial,sans-serif;font-size:15px;fill:#e6ecff;text-anchor:middle}
+    .s{font-family:Segoe UI,Arial,sans-serif;font-size:12px;fill:#8fa3d9;text-anchor:middle}
+    .l{stroke:#00e5ff;stroke-width:2;fill:none;stroke-dasharray:6 6;animation:d 1.2s linear infinite}
+    @keyframes d{to{stroke-dashoffset:-12}}
+  </style>
+  <rect width="900" height="300" rx="18" fill="#050816"/>
+  <path class="l" d="M170,150 H255"/><path class="l" d="M405,150 H490"/>
+  <path class="l" d="M640,120 C690,90 700,60 730,60"/><path class="l" d="M640,150 H730"/><path class="l" d="M640,180 C690,210 700,240 730,240"/>
+  <circle r="5" fill="#7c4dff"><animateMotion dur="2.4s" repeatCount="indefinite" path="M170,150 H255 M255,150 H405 M405,150 H490 M490,150 H640 M640,150 H730"/></circle>
+  <rect class="b" x="30" y="115" width="140" height="70" rx="12"/><text class="t" x="100" y="146">Você</text><text class="s" x="100" y="166">site ou celular</text>
+  <rect class="b" x="255" y="115" width="150" height="70" rx="12"/><text class="t" x="330" y="146">Hermes</text><text class="s" x="330" y="166">chat e memória</text>
+  <rect class="b" x="490" y="115" width="150" height="70" rx="12"/><text class="t" x="565" y="146">Escolhe a IA</text><text class="s" x="565" y="166">conforme o assunto</text>
+  <rect class="b" x="730" y="35" width="140" height="50" rx="12"/><text class="t" x="800" y="65">IAs gratuitas</text>
+  <rect class="b" x="730" y="125" width="140" height="50" rx="12"/><text class="t" x="800" y="155">Quebra-Galho</text>
+  <rect class="b" x="730" y="215" width="140" height="50" rx="12"/><text class="t" x="800" y="245">IAs avançadas</text>
+  <text class="s" x="450" y="285">Conteúdo pessoal fica nas IAs de confiança; o Quebra-Galho só recebe conversa comum</text>
+</svg>
