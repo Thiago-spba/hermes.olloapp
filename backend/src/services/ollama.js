@@ -369,25 +369,90 @@ const perfilSoEstilo = (perfil) => {
   return o;
 };
 
+// Data de hoje + regra de nao inventar: vale para TODAS as personas.
+// O servidor roda em UTC, por isso o fuso e sempre America/Sao_Paulo.
+export const dataDeHojeTexto = (agora = new Date()) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+  }).format(agora);
+
+const REGRA_NAO_INVENTAR = `
+REGRA DE NAO INVENTAR (vale para tudo, sem excecao):
+- Nunca invente fatos, numeros, datas, prazos, contagens de dias, nomes, precos ou fontes.
+- Se nao souber ou nao tiver certeza, diga plainamente que nao sabe e sugira buscar outra fonte ou conferir na fonte oficial. E melhor admitir do que chutar.
+- Contagem de dias so calculando a partir da data de hoje informada acima E de uma data de evento conhecida (dita pelo usuario ou presente nos documentos). Se a data do evento nao for conhecida, nao estime: diga que nao sabe a data do evento.
+- Nao complete lacunas com suposicoes disfarcadas de fatos. Na duvida, declare a duvida.`;
+
+const contextoDataERegra = () =>
+  `\n\nDATA DE HOJE: Hoje e ${dataDeHojeTexto()} (horario de Sao Paulo). Use esta data como referencia para qualquer prazo ou contagem de dias.${REGRA_NAO_INVENTAR}`;
+
 const FREE_BASE_PROMPT = `Voce e o Hermes, um assistente de IA. Responda em portugues brasileiro, em linguagem simples e clara, direto ao ponto, no menor tamanho que resolva a pergunta. So aprofunde se pedirem. Nunca invente: se nao tiver certeza, diga. Dinheiro escreva como "R$ 180,00" e contas de preco em texto normal (200 × 1,20 = 240), sem cifrao nem LaTeX; use $...$ so para formulas de matematica de verdade. Nao deixe asteriscos soltos.`;
 
 const buildFreePrompt = (studyMode = false, aulaMode = false, perfil = null) => {
-  if (aulaMode) return AULA_MODE_PROMPT;
+  if (aulaMode) return AULA_MODE_PROMPT + contextoDataERegra();
   let prompt = FREE_BASE_PROMPT;
   if (studyMode) prompt += STUDY_MODE_PROMPT;
   prompt += COPY_BLOCK_PROMPT;
   prompt += perfilParaPrompt(perfilSoEstilo(perfil));
+  prompt += contextoDataERegra();
   return prompt;
 };
 
 const buildSystemPrompt = (memory = null, studyMode = false, aulaMode = false, perfil = null) => {
-  if (aulaMode) return AULA_MODE_PROMPT;
+  if (aulaMode) return AULA_MODE_PROMPT + contextoDataERegra();
   let prompt = BASE_PROMPT;
   if (studyMode) prompt += STUDY_MODE_PROMPT;
   prompt += COPY_BLOCK_PROMPT;
   if (memory) prompt += `\n\nO QUE VOCE SABE SOBRE O THIAGO:\n${memory}\n\nIMPORTANTE: use essas informacoes para ajustar SILENCIOSAMENTE seu jeito de explicar (ex: evitar contas mentais complexas, ir direto ao ponto, usar exemplos praticos). NUNCA mencione, cite ou comente essas informacoes na resposta (nao diga "sei que voce tem dificuldade com X" ou similar), a menos que o Thiago pergunte diretamente sobre isso. Aja naturalmente, sem expor que sabe.`;
   prompt += perfilParaPrompt(perfil);
+  prompt += contextoDataERegra();
   return prompt;
+};
+
+
+// Titulo da conversa como resumo do assunto (nao copia as primeiras palavras).
+// Usa o Jr (Groq, gratuito). Qualquer falha retorna null e o site mantem o
+// titulo automatico local -- nunca quebra, nunca fica sem titulo.
+export const limparTituloResumo = (bruto) => {
+  if (typeof bruto !== "string") return null;
+  let t = bruto.split("\n").map(l => l.trim()).find(Boolean) || "";
+  t = t.replace(/^titulo\s*:\s*/i, "").replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+  t = t.replace(/[.!?…]+$/, "").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const palavras = t.split(" ");
+  if (palavras.length > 8) t = palavras.slice(0, 8).join(" ");
+  if (t.length > 60) t = t.slice(0, 60).replace(/\s+\S*$/, "").trim();
+  if (t.length < 3) return null;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+export const gerarTituloResumo = async (pergunta, resposta) => {
+  const p = typeof pergunta === "string" ? pergunta.trim().slice(0, 2000) : "";
+  const r = typeof resposta === "string" ? resposta.trim().slice(0, 3000) : "";
+  if (!p || !GROQ_API_KEY) return null;
+  try {
+    const response = await fetch(GROQ_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${GROQ_API_KEY}` },
+      body: JSON.stringify({
+        model: MODELS["thiago-jr"].id,
+        messages: [
+          { role: "system", content: "Voce cria o titulo de uma conversa resumindo o ASSUNTO dela. Responda SOMENTE com o titulo: no maximo 8 palavras, em portugues, sem aspas, sem ponto final, sem copiar as primeiras palavras da pergunta. Exemplo: pergunta sobre o que estudar para um concurso vira: Prioridades de estudo para o concurso" },
+          { role: "user", content: `Pergunta do usuario:\n${p}\n\nResposta do assistente (trecho):\n${r}` },
+        ],
+        stream: false,
+        temperature: 0.2,
+        max_tokens: 30,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) return null;
+    const json = await response.json();
+    return limparTituloResumo(json.choices?.[0]?.message?.content || "");
+  } catch {
+    return null;
+  }
 };
 
 // ============ GROQ ============

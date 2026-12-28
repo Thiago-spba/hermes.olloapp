@@ -243,3 +243,20 @@ export const extractPdfText = async (file) => {
   const data = await response.json()
   return data.text || ""
 }
+// Titulo-resumo da conversa (assunto, nao as primeiras palavras).
+// Qualquer falha devolve null e o titulo automatico local e mantido.
+export const gerarTituloResumo = async (pergunta, resposta) => {
+  try {
+    const headers = await authHeaders(true)
+    const response = await fetch(`${API_URL}/api/titulo`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ pergunta: pergunta || "", resposta: resposta || "" }),
+    })
+    if (!response.ok) return null
+    const json = await response.json().catch(() => ({}))
+    return typeof json.titulo === "string" && json.titulo.trim() ? json.titulo.trim() : null
+  } catch {
+    return null
+  }
+}

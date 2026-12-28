@@ -74,6 +74,18 @@ for (const f of ["src/services/ollama.js", "src/services/whisper.js", "src/servi
   if (fs.existsSync(path.join(raiz, f))) await teste("carrega " + f, async () => { await import("../" + f); });
 }
 
+// 4b) Data de hoje (fuso de Sao Paulo) e limpeza do titulo-resumo
+await teste("data de hoje e titulo-resumo", async () => {
+  const { dataDeHojeTexto, limparTituloResumo, gerarTituloResumo } = await import("../src/services/ollama.js");
+  // 2026-12-28T02:00Z ainda e 27/12 23h em Sao Paulo (UTC-3): tem de virar dia 27
+  exige(dataDeHojeTexto(new Date("2026-12-28T02:00:00Z")).includes("27 de dezembro de 2026"), "fuso America/Sao_Paulo");
+  exige(dataDeHojeTexto(new Date("2026-12-28T15:00:00Z")).includes("28 de dezembro de 2026"), "data do dia");
+  exige(limparTituloResumo('"Prioridades de estudo para o concurso."') === "Prioridades de estudo para o concurso", "limpeza de aspas/ponto");
+  exige(limparTituloResumo("Titulo: Soma de fracoes no setimo ano da escola municipal") === "Soma de fracoes no setimo ano da escola", "limite de 8 palavras");
+  exige(limparTituloResumo("") === null && limparTituloResumo(null) === null, "vazio vira null");
+  exige(typeof gerarTituloResumo === "function", "gerador de titulo existe");
+});
+
 // 5) Chaves essenciais existem (so confere se estao preenchidas, nunca mostra o valor)
 for (const k of ["GROQ_API_KEY", "FREELLM_API_KEY"]) {
   if (process.env[k] === undefined) continue;
