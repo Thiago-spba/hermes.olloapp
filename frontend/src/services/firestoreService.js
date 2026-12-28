@@ -28,6 +28,12 @@ export const finishConversation = async (userId, conversationId, title) => {
   await setDoc(ref, { title, finished: true, updatedAt: serverTimestamp() }, { merge: true })
 }
 
+// Atualiza so o titulo (resumo do assunto), sem encerrar a conversa.
+export const updateConversationTitle = async (userId, conversationId, title) => {
+  const ref = doc(db, 'conversations', userId, 'chats', conversationId)
+  await setDoc(ref, { title, updatedAt: serverTimestamp() }, { merge: true })
+}
+
 export const deleteConversation = async (userId, conversationId) => {
   const ref = doc(db, 'conversations', userId, 'chats', conversationId)
   await deleteDoc(ref)

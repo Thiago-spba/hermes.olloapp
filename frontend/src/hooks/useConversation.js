@@ -5,7 +5,9 @@ import {
   finishConversation,
   getConversations,
   getConversation,
+  updateConversationTitle,
 } from '../services/firestoreService'
+import { gerarTituloResumo } from '../services/api'
 import gerarTitulo from '../utils/titulo'
 
 const INACTIVITY_LIMIT = 60 * 60 * 1000
@@ -21,6 +23,8 @@ const useConversation = (userId) => {
   const conversationIdRef = useRef(null)
   // Evita criar conversa duplicada em chamadas simultâneas
   const creatingRef = useRef(false)
+  // Conversas em que o titulo-resumo ja foi tentado (uma vez por conversa)
+  const tituloTentadoRef = useRef(new Set())
 
   const loadHistory = useCallback(async () => {
     if (!userId) return
@@ -75,6 +79,42 @@ const useConversation = (userId) => {
     return null
   }, [userId])
 
+
+  // Titulo-resumo do assunto: uma unica vez, logo apos a primeira troca.
+  // So troca se o titulo ainda for o automatico ("Nova conversa"); titulo
+  // editado na mao nunca e sobrescrito. Falha mantem o titulo local.
+  const tentarTituloResumo = useCallback(async (id, messages) => {
+    if (!userId || !id || tituloTentadoRef.current.has(id)) return
+    const usuarios = messages.filter(m => m.role === 'user' && m.content)
+    const respostas = messages.filter(m => m.role === 'assistant' && m.content &&
+      !/^Não há problema sem solução/.test(String(m.content).trim()))
+    if (usuarios.length !== 1 || respostas.length < 1) return
+    // Modo Aula ja traz "TITULO: ..." na resposta; nao gasta chamada
+    if (/^\s*T[ÍI]TULO:/i.test(String(respostas[0].content))) return
+    tituloTentadoRef.current.add(id)
+    try {
+      const conv = await getConversation(userId, id)
+      if (conv?.title && conv.title !== 'Nova conversa') return
+      const titulo = await gerarTituloResumo(String(usuarios[0].content), String(respostas[0].content))
+      if (!titulo) return
+      // Confere de novo antes de gravar: se o usuario editou na mao
+      // enquanto a chamada rodava, o titulo dele vence.
+      const atual = await getConversation(userId, id)
+      if (atual?.title && atual.title !== 'Nova conversa') return
+      await updateConversationTitle(userId, id, titulo)
+    } catch { /* mantem o titulo automatico local */ }
+  }, [userId])
+
+  // Ao encerrar, preserva titulo-resumo ou editado na mao; so usa o
+  // automatico local se a conversa ainda estiver como "Nova conversa".
+  const tituloParaEncerrar = useCallback(async (id, messages) => {
+    try {
+      const conv = await getConversation(userId, id)
+      if (conv?.title && conv.title !== 'Nova conversa') return conv.title
+    } catch { /* segue com o automatico */ }
+    return generateTitle(messages)
+  }, [userId])
+
   const onMessagesUpdate = useCallback(async (messages) => {
     if (!userId) return
     let id = conversationIdRef.current
@@ -85,21 +125,22 @@ const useConversation = (userId) => {
     }
     currentMessages.current = messages
     await saveMessages(userId, id, messages)
+    tentarTituloResumo(id, messages)
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current)
     inactivityTimer.current = setTimeout(async () => {
-      const title = generateTitle(currentMessages.current)
+      const title = await tituloParaEncerrar(id, currentMessages.current)
       await finishConversation(userId, id, title)
       await startNewConversation()
       await loadHistory()
     }, INACTIVITY_LIMIT)
-  }, [userId, startNewConversation, loadHistory])
+  }, [userId, startNewConversation, loadHistory, tentarTituloResumo, tituloParaEncerrar])
 
   const finishAndStartNew = useCallback(async (messages) => {
     if (!userId) return
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current)
     const id = conversationIdRef.current
     if (id && messages && messages.some(m => m.role === 'user')) {
-      const title = generateTitle(messages)
+      const title = await tituloParaEncerrar(id, messages)
       await finishConversation(userId, id, title)
     }
     localStorage.removeItem('hermes-conv-id')
@@ -107,7 +148,7 @@ const useConversation = (userId) => {
     setConversationId(null)
     await startNewConversation()
     await loadHistory()
-  }, [userId, startNewConversation, loadHistory])
+  }, [userId, startNewConversation, loadHistory, tituloParaEncerrar])
 
   const resumeConversation = useCallback(async (id) => {
     if (!userId || !id) return null

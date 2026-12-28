@@ -10,7 +10,7 @@ import corsMiddleware from './middleware/cors.js'
 import verifySupremoRoutes from './routes/verifySupremo.js'
 import chatRoutes from './routes/chat.js'
 import db, { initDatabase, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
-import { checkOllamaHealth } from './services/ollama.js'
+import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
 import { checkWhisperHealth } from './services/whisper.js'
 import { extractPdfText, chunkText } from './services/pdfService.js'
 import auth from './middleware/auth.js'
@@ -50,6 +50,20 @@ app.use('/api/auth/verify-supremo', rateLimit({
 }))
 app.use('/api/auth', verifySupremoRoutes)
 app.use('/api/chat', chatRoutes)
+
+// Titulo da conversa como resumo do assunto (uma chamada curta ao Jr,
+// gratuito, por conversa nova). Falha de qualquer tipo devolve titulo null
+// e o site mantem o titulo automatico local -- nunca quebra a conversa.
+app.post('/api/titulo', auth, async (req, res) => {
+  try {
+    const pergunta = typeof req.body?.pergunta === 'string' ? req.body.pergunta : ''
+    const resposta = typeof req.body?.resposta === 'string' ? req.body.resposta : ''
+    if (!pergunta.trim()) return res.json({ titulo: null })
+    res.json({ titulo: await gerarTituloResumo(pergunta, resposta) })
+  } catch {
+    res.json({ titulo: null })
+  }
+})
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
 
