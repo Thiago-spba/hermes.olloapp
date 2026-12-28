@@ -9,7 +9,7 @@ import { initializeApp, cert } from 'firebase-admin/app'
 import corsMiddleware from './middleware/cors.js'
 import verifySupremoRoutes from './routes/verifySupremo.js'
 import chatRoutes from './routes/chat.js'
-import db, { initDatabase, saveKnowledge, getKnowledgeList, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
+import db, { initDatabase, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth } from './services/ollama.js'
 import { checkWhisperHealth } from './services/whisper.js'
 import { extractPdfText, chunkText } from './services/pdfService.js'
@@ -65,9 +65,10 @@ app.put('/api/knowledge/:id', auth, (req, res) => {
   try {
     const { content, title } = req.body
     if (!content) return res.status(400).json({ error: 'Conteudo obrigatorio' })
-    const chunks = content.match(/.{1,4000}/gs) || [content]
-    db.prepare('UPDATE knowledge_base SET content = ?, chunks = ?, filename = ? WHERE id = ? AND user_id = ?')
-      .run(content, JSON.stringify(chunks), title || 'texto', req.params.id, req.user.id)
+    // Pedaços pequenos no formato novo; o índice semântico é refeito na
+    // próxima busca, sem apagar o conteúdo completo do documento.
+    const chunks = chunkText(content)
+    updateKnowledge(req.user.id, req.params.id, title || 'texto', content, chunks)
     res.json({ message: 'Atualizado' })
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
@@ -81,7 +82,7 @@ app.post('/api/knowledge/text', auth, (req, res) => {
   try {
     const { title, text } = req.body
     if (!title || !text) return res.status(400).json({ error: 'Titulo e texto obrigatorios' })
-    const chunks = text.match(/.{1,4000}/gs) || [text]
+    const chunks = chunkText(text)
     saveKnowledge(req.user.id, title, 'txt', text, chunks)
     res.json({ message: 'Sucesso' })
   } catch (err) { res.status(500).json({ error: err.message }) }
@@ -101,7 +102,7 @@ app.post('/api/upload/pdf', auth, multer({ storage: multer.memoryStorage(), limi
   try {
     if (!req.file) return res.status(400).json({ error: 'Arquivo nao enviado' })
     const fullText = req.file.originalname.endsWith('.pdf') ? await extractPdfText(req.file.buffer.toString('base64')) : req.file.buffer.toString('utf8')
-    const chunks = chunkText(fullText, 4000)
+    const chunks = chunkText(fullText)
     saveKnowledge(req.user.id, Buffer.from(req.file.originalname, 'latin1').toString('utf8'), req.file.originalname.endsWith('.pdf') ? 'pdf' : 'txt', fullText, chunks)
     res.json({ message: 'Sucesso' })
   } catch (err) { res.status(500).json({ error: err.message }) }
