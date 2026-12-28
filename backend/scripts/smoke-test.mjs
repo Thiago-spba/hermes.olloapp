@@ -64,10 +64,13 @@ await teste("PDF (leitura e busca de trecho)", async () => {
   const t = await extractPdfText(Buffer.from(o, "latin1").toString("base64"));
   exige(t.includes("BANANA42"), "texto do PDF nao veio");
   exige(findRelevantChunks(chunkText(t), "qual o codigo secreto").join("").includes("BANANA42"), "busca de trecho");
+  const longo = Array.from({ length: 20 }, (_, i) => `Paragrafo ${i}. ` + "Texto de estudo para conferir o corte inteligente. ".repeat(5)).join("\n\n");
+  const pedacos = chunkText(longo);
+  exige(pedacos.length > 3 && Math.max(...pedacos.map(p => p.length)) <= 1000, "corte inteligente da base");
 });
 
 // 4) Codigo do Hermes carrega sem erro (so confere os modulos de servicos e rotas)
-for (const f of ["src/services/ollama.js", "src/services/whisper.js", "src/services/database.js", "src/routes/chat.js", "src/routes/auth.js", "src/routes/verifySupremo.js", "src/middleware/sanitize.js", "src/middleware/cors.js"]) {
+for (const f of ["src/services/ollama.js", "src/services/whisper.js", "src/services/database.js", "src/services/baseConhecimento.js", "src/routes/chat.js", "src/routes/auth.js", "src/routes/verifySupremo.js", "src/middleware/sanitize.js", "src/middleware/cors.js"]) {
   if (fs.existsSync(path.join(raiz, f))) await teste("carrega " + f, async () => { await import("../" + f); });
 }
 

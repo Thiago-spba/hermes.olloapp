@@ -3,8 +3,8 @@ import auth from "../middleware/auth.js"
 import { validateChat } from "../middleware/sanitize.js"
 import { chatStream, extractMemoryFacts, normalizeStyle, MARCADOR_ESCOLHER_IA, VIA_RE } from "../services/ollama.js"
 import { transcribeAudio } from "../services/whisper.js"
-import { saveMessage, getKnowledgeChunks, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade, getPerfil, savePerfil, deletePerfil } from "../services/database.js"
-import { findRelevantChunks } from "../services/pdfService.js"
+import { saveMessage, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade, getPerfil, savePerfil, deletePerfil } from "../services/database.js"
+import { buscarNaBase } from "../services/baseConhecimento.js"
 
 const router = Router()
 
@@ -69,14 +69,13 @@ router.post("/", auth, validateChat, async (req, res) => {
 
     const imageList = Array.isArray(images) ? images.slice(0, 5) : []
 
-    if (!imageList.length && (useRAG || getKnowledgeChunks(userId).length > 0)) {
-      const allChunks = getKnowledgeChunks(userId)
-      if (allChunks.length > 0) {
-        const query = finalMessage || "resuma"
-        const texts = allChunks.map(c => c.text)
-        const relevant = findRelevantChunks(texts, query, 8).join("\n\n---\n\n")
-        finalMessage = `${query}\n\n<context>${relevant}</context>`
-      }
+    // Base de conhecimento SÓ quando o botão estiver ligado (useRAG).
+    // Antes ela entrava em toda pergunta com 8 pedaços grandes, mesmo
+    // desligada, e fazia o modelo gratuito recusar pelo tamanho.
+    if (!imageList.length && useRAG) {
+      const query = finalMessage || "resuma"
+      const { contexto } = await buscarNaBase(userId, query)
+      if (contexto) finalMessage = `${query}\n\n${contexto}`
     }
 
     if (projectContext && projectContext.trim()) {

@@ -61,6 +61,26 @@ export const initDatabase = () => {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `)
+  // Índice da base de conhecimento: pedaços pequenos + embedding de cada um.
+  // A tabela knowledge_base continua guardando o documento inteiro; esta é só
+  // o índice de busca e pode ser reconstruída a partir do conteúdo original.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS knowledge_chunks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      knowledge_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      embedding TEXT,
+      embedding_provider TEXT,
+      embedding_model TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(knowledge_id, chunk_index)
+    )
+  `)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_user ON knowledge_chunks(user_id)`)
   db.exec(`
     CREATE TABLE IF NOT EXISTS ajudante_grade (
       user_id TEXT PRIMARY KEY,
@@ -225,11 +245,92 @@ export const getKnowledgeChunks = (userId) => {
 }
 
 export const deleteKnowledge = (userId, id) => {
-  db.prepare(`DELETE FROM knowledge_base WHERE id = ? AND user_id = ?`).run(id, userId)
+  const apagar = db.transaction(() => {
+    db.prepare(`DELETE FROM knowledge_chunks WHERE knowledge_id = ? AND user_id = ?`).run(id, userId)
+    db.prepare(`DELETE FROM knowledge_base WHERE id = ? AND user_id = ?`).run(id, userId)
+  })
+  apagar()
 }
 
 export const clearKnowledge = (userId) => {
-  db.prepare(`DELETE FROM knowledge_base WHERE user_id = ?`).run(userId)
+  const apagar = db.transaction(() => {
+    db.prepare(`DELETE FROM knowledge_chunks WHERE user_id = ?`).run(userId)
+    db.prepare(`DELETE FROM knowledge_base WHERE user_id = ?`).run(userId)
+  })
+  apagar()
+}
+
+// Documentos completos do usuário, usados na migração preguiçosa do índice.
+export const getKnowledgeDocuments = (userId) => {
+  return db.prepare(`
+    SELECT id, filename, filetype, content, chunks, created_at
+    FROM knowledge_base
+    WHERE user_id = ?
+    ORDER BY created_at ASC, id ASC
+  `).all(userId)
+}
+
+// Atualiza um documento e invalida só o índice dele. O conteúdo novo continua
+// inteiro em knowledge_base; os pedaços serão refeitos na próxima busca.
+export const updateKnowledge = (userId, id, filename, content, chunks) => {
+  const atualizar = db.transaction(() => {
+    const resultado = db.prepare(`
+      UPDATE knowledge_base SET content = ?, chunks = ?, filename = ?
+      WHERE id = ? AND user_id = ?
+    `).run(content, JSON.stringify(chunks), filename, id, userId)
+    if (resultado.changes) {
+      db.prepare(`DELETE FROM knowledge_chunks WHERE knowledge_id = ? AND user_id = ?`).run(id, userId)
+    }
+    return resultado
+  })
+  return atualizar()
+}
+
+// Troca os pedaços indexados de um documento sem tocar no documento original.
+export const replaceKnowledgeChunks = (userId, document, chunks) => {
+  const substituir = db.transaction(() => {
+    db.prepare(`DELETE FROM knowledge_chunks WHERE knowledge_id = ? AND user_id = ?`).run(document.id, userId)
+    const inserir = db.prepare(`
+      INSERT INTO knowledge_chunks
+        (knowledge_id, user_id, filename, chunk_index, text, embedding, embedding_provider, embedding_model)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    chunks.forEach((chunk, index) => {
+      inserir.run(
+        document.id,
+        userId,
+        document.filename,
+        index,
+        chunk.text,
+        chunk.embedding ? JSON.stringify(chunk.embedding) : null,
+        chunk.embeddingProvider || null,
+        chunk.embeddingModel || null,
+      )
+    })
+  })
+  substituir()
+}
+
+export const getKnowledgeChunkRows = (userId) => {
+  return db.prepare(`
+    SELECT id, knowledge_id, filename, chunk_index, text, embedding,
+           embedding_provider, embedding_model
+    FROM knowledge_chunks
+    WHERE user_id = ?
+    ORDER BY knowledge_id ASC, chunk_index ASC
+  `).all(userId).map(row => {
+    let embedding = null
+    try { embedding = row.embedding ? JSON.parse(row.embedding) : null } catch { embedding = null }
+    return { ...row, embedding }
+  })
+}
+
+export const saveKnowledgeChunkEmbedding = (id, embedding, provider, model) => {
+  return db.prepare(`
+    UPDATE knowledge_chunks
+    SET embedding = ?, embedding_provider = ?, embedding_model = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(JSON.stringify(embedding), provider, model, id)
 }
 
 export default db
