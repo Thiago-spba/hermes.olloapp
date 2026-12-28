@@ -30,7 +30,22 @@ Site: publicar o ramo `feature/ajudante` em `publicar` depois que o servidor est
 
 ## IA Quebra-Galho (FreeLLMAPI) - 01/12
 - [x] No ar: servidor (chat.js, ollama.js, sanitize.js; .env com FREELLM_API_KEY e FREELLM_MODEL=auto) e site publicado.
-- [ ] Agora: cadastrar no painel do FreeLLMAPI (aba Chaves) as chaves do OpenRouter e do Google AI Studio.
+- [x] Chaves do OpenRouter e do Google AI Studio cadastradas no painel do FreeLLMAPI (OpenRouter e a reserva).
+- [ ] OpenRouter: baixar o limite de gasto da chave "Quebra-Galho" de $50 para $1.
 - [ ] Depois (combinado): Cerebras (rapido) e, se faltar cota, Cloudflare / NVIDIA / HuggingFace.
 - [ ] Anotar o "orcamento mensal de tokens" da pagina Modelos para calcular quantos prompts cabem.
 - Cuidado: nao reaproveitar chaves de Groq/Mistral/Cohere (dividem a cota com as IAs atuais do Hermes).
+
+## Mudancas de 01/12 (ja no ar)
+- [x] Jr e memoria (extractMemoryFacts) passaram do Mistral (API paga) para o Groq (openai/gpt-oss-20b); reservas do Doutor e do Analiza tambem.
+- [x] Quebra-Galho: se nao comecar a responder em 30 s, mostra o cartao para escolher outra IA (total 120 s).
+- [x] Linha "via modelo" nas respostas do Quebra-Galho (se aparecer o texto cru, reabrir o site: cache antigo).
+- [x] PDF: leitor novo (unpdf, com pdf-parse de reserva) + core-js para o Node 20 do servidor. Voz (Whisper) testada e ok.
+- [x] Backups no servidor: .bak-quebra-galho, .bak-via, .bak-timeout, .bak-jr-groq, pdfService.js.bak-unpdf (apagar quando estiver tudo estavel; disco ~70%).
+- [ ] Curadoria mensal agendada (dia 1, 10h17): testar IAs, voz, PDF, memoria, limites de gasto e disco.
+
+## Publicar no servidor com seguranca (02/12)
+- Causa do erro "Token invalido" de 02/12: o `npm install` no servidor atualizou o firebase-admin (v14) e o login usava a forma antiga. Corrigido (getAuth).
+- Agora usar `.\deploy-servidor.ps1` (faz backup, `npm ci` com versoes exatas, roda `backend/scripts/smoke-test.mjs` e so reinicia se tudo passar; se falhar, volta sozinho).
+- Evitar `npm install` direto no servidor.
+
