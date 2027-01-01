@@ -5,12 +5,13 @@ import {
   mensagensComImagem,
   mensagensTemImagem,
   modeloOpenRouterGratuito,
+  diagnosticoQuebraGalho,
   provedoresQuebraGalho,
   reduzirMensagens,
   responderQuebraGalho,
 } from "./quebraGalho.js";
 
-test("ordem base e Cloudflare, Google, OpenRouter e reserva antiga", () => {
+test("ordem base e FreeLLMAPI, OpenRouter, Cloudflare e Google", () => {
   const provedores = provedoresQuebraGalho({
     CLOUDFLARE_ACCOUNT_ID: "conta",
     CLOUDFLARE_API_TOKEN: "token",
@@ -18,7 +19,7 @@ test("ordem base e Cloudflare, Google, OpenRouter e reserva antiga", () => {
     OPENROUTER_API_KEY: "openrouter",
     FREELLM_API_KEY: "freellm",
   });
-  assert.deepEqual(provedores.map(p => p.id), ["cloudflare", "google", "openrouter", "freellm"]);
+  assert.deepEqual(provedores.map(p => p.id), ["freellm", "openrouter", "cloudflare", "google"]);
 });
 
 test("sem chaves novas nao inventa credencial e mantem reserva antiga", () => {
@@ -110,7 +111,7 @@ test("imagem so vai para reserva gratuita com visao declarada", async () => {
   assert.ok(provedores.find(p => p.id === "cloudflare").modeloVisao.includes("vision"));
   assert.ok(provedores.find(p => p.id === "google").modeloVisao.includes("flash-lite"));
   assert.equal(provedores.find(p => p.id === "openrouter").modeloVisao, "openrouter/free");
-  assert.equal(provedores.find(p => p.id === "freellm").modeloVisao, undefined);
+  assert.equal(provedores.find(p => p.id === "freellm").modeloVisao, "free");
 
   const chamadas = [];
   const mensagens = [{
@@ -130,7 +131,7 @@ test("imagem so vai para reserva gratuita com visao declarada", async () => {
       return { texto: "fusivel de vidro", modeloReal: provedor.modelo };
     },
   });
-  assert.deepEqual(chamadas, [["cloudflare", "@cf/meta/llama-3.2-11b-vision-instruct", "image_url"]]);
+  assert.deepEqual(chamadas, [["freellm", "free", "image_url"]]);
   assert.equal(resultado.texto, "fusivel de vidro");
 });
 
@@ -146,5 +147,32 @@ test("modelo OpenRouter free personalizado sem visao nao recebe imagem", async (
       { provedores, inicio: 0, chamarProvedor: async () => ({ texto: "nao deveria" }) },
     ),
     /sem reserva gratuita de imagem/,
+  );
+});
+
+test("diagnostico mostra so nomes e sim/nao, sem valores", () => {
+  const d = diagnosticoQuebraGalho({ FREELLM_API_KEY: "segredo-nao-mostrar" });
+  assert.deepEqual(d.ordem, ["freellm"]);
+  assert.deepEqual(d.rotasImagem, ["freellm"]);
+  assert.equal(d.pagoAutomatico, false);
+  assert.equal(d.provedores.freellm.variaveis.FREELLM_API_KEY, true);
+  assert.equal(d.provedores.openrouter.variaveis.OPENROUTER_API_KEY, false);
+  assert.equal(JSON.stringify(d).includes("segredo-nao-mostrar"), false);
+});
+
+test("falha guarda provedor e codigo, sem mensagem do provedor", async () => {
+  const erro = Object.assign(new Error("detalhe interno da conta"), { codigo: "http_429" });
+  await assert.rejects(
+    responderQuebraGalho([{ role: "user", content: "oi" }], {
+      provedores: [{ id: "openrouter", modelo: "openrouter/free" }],
+      inicio: 0,
+      chamarProvedor: async () => { throw erro; },
+    }),
+    (e) => {
+      assert.equal(e.codigo, "sem_resposta_gratuita");
+      assert.deepEqual(e.tentativas, [{ provedor: "openrouter", codigo: "http_429", rodada: 0 }]);
+      assert.equal(e.message.includes("detalhe interno"), false);
+      return true;
+    },
   );
 });

@@ -3,7 +3,8 @@ import FileAttachment from "./FileAttachment";
 import FilePreview from "./FilePreview";
 import AudioRecorder from "./AudioRecorder";
 import AudioPreview from "./AudioPreview";
-import { mergeTranscript } from "../utils/transcription";
+import { ehArquivoAudio, erroAudioArquivo, mergeTranscript, mimeAudioArquivo } from "../utils/transcription";
+import { transcribeAudio } from "../services/api";
 
 // ✅ ECG animado ocupando toda a largura do campo
 const Heartbeat = ({ isDark }) => {
@@ -503,6 +504,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
   const [attachedFiles, setAttachedFiles] = useState([]);
   const [attachedAudio, setAttachedAudio] = useState(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [audioError, setAudioError] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const [showTools, setShowTools] = useState(false);
@@ -554,8 +556,32 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
 
   // Anexa arquivos novos. PDF/texto/codigo sempre substitui (anexo unico).
   // Imagens se acumulam com as ja anexadas, ate MAX_IMAGES.
-  const addFiles = (newFiles) => {
+  const addFiles = async (newFiles) => {
     if (!newFiles || !newFiles.length) return;
+    setAudioError("");
+    const audioFile = newFiles.find((f) => ehArquivoAudio(f));
+    if (audioFile) {
+      const erro = erroAudioArquivo(audioFile);
+      if (erro) { setAudioError(erro); return; }
+      const mime = mimeAudioArquivo(audioFile.name, audioFile.type);
+      const base64 = String(audioFile.data || "").includes(",")
+        ? String(audioFile.data).split(",")[1]
+        : String(audioFile.data || "");
+      setIsTranscribing(true);
+      try {
+        const texto = await transcribeAudio(base64, mime);
+        if (!texto) throw new Error("transcricao vazia");
+        handleTranscriptReady(texto);
+      } catch {
+        // Erro visivel e audio preservado: da para enviar assim mesmo.
+        setAttachedFiles([]);
+        setAttachedAudio({ data: audioFile.data, type: mime, name: audioFile.name, duration: 0 });
+        setAudioError("Não consegui transcrever este áudio. Ele ficou anexado: você pode enviar assim ou tentar outro arquivo.");
+      } finally {
+        setIsTranscribing(false);
+      }
+      return;
+    }
     setAttachedAudio(null);
     const allNewAreImages = newFiles.every((f) => f.type?.startsWith("image/"));
     if (!allNewAreImages) {
@@ -656,7 +682,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
             >
               Solte o arquivo aqui
             </p>
-            <p style={styles.dropHint}>Imagens, PDF, TXT, código • Max. 50MB</p>
+            <p style={styles.dropHint}>Imagens, áudio, PDF, TXT, código</p>
           </div>
         </div>
       )}
@@ -683,6 +709,11 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
         {isTranscribing && (
           <div style={{ fontSize: "12px", color: isDark ? "#7aada0" : "#2a6b5a", padding: "2px 4px" }}>
             Transcrevendo áudio...
+          </div>
+        )}
+        {audioError && (
+          <div role="alert" style={{ fontSize: "12px", color: "#ff8a80", padding: "2px 4px" }}>
+            {audioError}
           </div>
         )}
         {attachedAudio && (
@@ -792,6 +823,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
                 onAudioReady={(a) => { setAttachedAudio(a); setAttachedFiles([]); }}
                 onTranscriptReady={handleTranscriptReady}
                 onTranscribingChange={setIsTranscribing}
+                onError={setAudioError}
                 isDark={isDark}
                 disabled={isLoading || isTranscribing || attachedFiles.length > 0}
               />

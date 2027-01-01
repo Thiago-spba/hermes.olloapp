@@ -9,6 +9,7 @@ import {
 } from '../services/firestoreService'
 import { gerarTituloResumo } from '../services/api'
 import gerarTitulo from '../utils/titulo'
+import { listaSegura, mensagensSeguras } from '../utils/dadosAntigos'
 
 const INACTIVITY_LIMIT = 60 * 60 * 1000
 
@@ -31,14 +32,14 @@ const useConversation = (userId) => {
     setLoadingHistory(true)
     try {
       const list = await getConversations(userId)
-      setConversations(list)
+      setConversations(listaSegura(list))
     } finally {
       setLoadingHistory(false)
     }
   }, [userId])
 
   const removeConversation = useCallback((id) => {
-    setConversations(prev => prev.filter(c => c.id !== id))
+    setConversations(prev => listaSegura(prev).filter(c => c?.id !== id))
   }, [])
 
   const startNewConversation = useCallback(async () => {
@@ -64,11 +65,12 @@ const useConversation = (userId) => {
     if (!savedId) return null
     try {
       const conv = await getConversation(userId, savedId)
-      if (conv && conv.messages?.length > 0) {
+      const mensagens = mensagensSeguras(conv?.messages)
+      if (conv && mensagens.length > 0) {
         setConversationId(savedId)
         conversationIdRef.current = savedId
-        currentMessages.current = conv.messages
-        return conv
+        currentMessages.current = mensagens
+        return { ...conv, messages: mensagens }
       } else {
         localStorage.removeItem('hermes-conv-id')
       }

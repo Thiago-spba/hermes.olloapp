@@ -24,8 +24,20 @@ O script faz sozinho:
 
 Resultado esperado: `TESTE OK` → `online` → `Publicado com sucesso`.
 
-## Site (frontend)
-Push na branch `publicar` e aprovação do ambiente `producao` no GitHub.
+## Pacote único (caminho normal)
+Backend + site juntos: merge em `master`, depois enviar `master` para a
+branch `publicar-pacote`. O workflow `publicar-pacote.yml` pede **uma**
+aprovação do ambiente `producao`, roda testes, publica o backend com
+backup/smoke/rollback e depois gera e publica o site.
+Os workflows antigos (`publicar-servidor.yml` e `publicar-site.yml`) ficaram
+manuais/legado para emergência; não use os dois para o mesmo pacote.
+
+## Diagnóstico do Quebra-Galho (sem segredos)
+Logado no Hermes, `GET /api/diagnostico/quebra-galho` mostra só nomes de
+variáveis e sim/não de configuração das rotas gratuitas. Para a imagem do
+Quebra-Galho funcionar: FreeLLMAPI com modelo Vision gratuito habilitado no
+painel (limite da chave OpenRouter em US$ 1) e/ou `OPENROUTER_API_KEY`
+cadastrada direto no `backend/.env` do servidor pelo Thiago.
 
 ## Depois de publicar (30 segundos)
 Abra o Hermes e faça uma pergunta. O teste cobre o código, mas o olho humano confirma.
