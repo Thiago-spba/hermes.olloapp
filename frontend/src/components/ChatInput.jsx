@@ -3,6 +3,7 @@ import FileAttachment from "./FileAttachment";
 import FilePreview from "./FilePreview";
 import AudioRecorder from "./AudioRecorder";
 import AudioPreview from "./AudioPreview";
+import { mergeTranscript } from "../utils/transcription";
 
 // ✅ ECG animado ocupando toda a largura do campo
 const Heartbeat = ({ isDark }) => {
@@ -501,6 +502,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
   const [text, setText] = useState("");
   const [attachedFiles, setAttachedFiles] = useState([]);
   const [attachedAudio, setAttachedAudio] = useState(null);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const [showTools, setShowTools] = useState(false);
@@ -571,9 +573,20 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
     setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleTranscriptReady = (transcript) => {
+    setAttachedAudio(null);
+    setText((prev) => mergeTranscript(prev, transcript));
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        adjustHeight(textareaRef.current);
+        textareaRef.current.focus();
+      }
+    });
+  };
+
   const handleSend = () => {
     const trimmed = text.trim();
-    if ((!trimmed && !attachedFiles.length && !attachedAudio) || isLoading) return;
+    if ((!trimmed && !attachedFiles.length && !attachedAudio) || isLoading || isTranscribing) return;
     const hasImage = attachedFiles.some((f) => f.type?.startsWith("image/"));
     if (hasImage && !VISION_MODELS.includes(selectedModel)) {
       alert("📷 Este modelo nao suporta imagens.\nUse Thiago Doutor, Especialista ou Supremo.");
@@ -665,6 +678,11 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
                 isDark={isDark}
               />
             ))}
+          </div>
+        )}
+        {isTranscribing && (
+          <div style={{ fontSize: "12px", color: isDark ? "#7aada0" : "#2a6b5a", padding: "2px 4px" }}>
+            Transcrevendo áudio...
           </div>
         )}
         {attachedAudio && (
@@ -772,8 +790,10 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
             <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
               <AudioRecorder
                 onAudioReady={(a) => { setAttachedAudio(a); setAttachedFiles([]); }}
+                onTranscriptReady={handleTranscriptReady}
+                onTranscribingChange={setIsTranscribing}
                 isDark={isDark}
-                disabled={isLoading || attachedFiles.length > 0}
+                disabled={isLoading || isTranscribing || attachedFiles.length > 0}
               />
               <button
                 onClick={() => setShowTools(v => !v)}
@@ -856,7 +876,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
 
           <button
             onClick={handleSend}
-            disabled={isLoading || !hasContent}
+            disabled={isLoading || isTranscribing || !hasContent}
             className="hermes-send-btn"
             style={{
               ...styles.sendButton,

@@ -38,6 +38,7 @@ router.post("/", auth, validateChat, async (req, res) => {
     const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, aulaMode, ajudanteMode } = req.body
     const userId = req.user.id
     let finalMessage = message || ""
+    let messageForHistory = message || ""
 
     if (finalMessage.startsWith("/lembrar ")) {
       const fact = finalMessage.slice(9).trim()
@@ -61,7 +62,10 @@ router.post("/", auth, validateChat, async (req, res) => {
     if (audio) {
       try {
         const transcribed = await transcribeAudio(audio, audioMime || "audio/webm")
-        if (transcribed) finalMessage = `${finalMessage} ${transcribed}`.trim()
+        if (transcribed) {
+          finalMessage = `${finalMessage} ${transcribed}`.trim()
+          messageForHistory = finalMessage
+        }
       } catch (whisperError) {
         console.error("Whisper ERRO:", whisperError.message)
       }
@@ -89,7 +93,7 @@ router.post("/", auth, validateChat, async (req, res) => {
     const memory = getMemoryAsText(userId)
     const perfil = getPerfil(userId)
 
-    if (finalMessage) saveMessage(userId, "user", message || "[Audio enviado]")
+    if (finalMessage) saveMessage(userId, "user", messageForHistory || "[Audio enviado]")
 
     const sessionHistory = Array.isArray(frontendHistory)
       ? frontendHistory

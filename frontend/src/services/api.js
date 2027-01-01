@@ -260,3 +260,15 @@ export const gerarTituloResumo = async (pergunta, resposta) => {
     return null
   }
 }
+
+export const transcribeAudio = async (audio, audioMime = "audio/wav") => {
+  const headers = await authHeaders(true)
+  const response = await fetch(`${API_URL}/api/transcribe`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ audio, audioMime }),
+  })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  const data = await response.json()
+  return typeof data.text === "string" ? data.text.trim() : ""
+}
