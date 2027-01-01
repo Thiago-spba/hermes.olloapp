@@ -5,30 +5,7 @@
 // ============================================
 
 import { useRef, useState } from "react";
-
-const ACCEPTED_TYPES = {
-  "image/jpeg": "🖼️",
-  "image/png": "🖼️",
-  "image/gif": "🖼️",
-  "image/webp": "🖼️",
-  "application/pdf": "📄",
-  "text/plain": "📄",
-  "text/javascript": "💻",
-  "text/typescript": "💻",
-  "text/html": "💻",
-  "text/css": "💻",
-  "application/json": "💻",
-  "text/x-python": "💻",
-  "audio/wav": "🎙️",
-  "audio/wave": "🎙️",
-  "audio/webm": "🎙️",
-  "audio/mp4": "🎙️",
-  "audio/m4a": "🎙️",
-  "audio/mpeg": "🎙️",
-  "audio/mp3": "🎙️",
-  "audio/ogg": "🎙️",
-  "audio/flac": "🎙️",
-};
+import { ACEITAR_ANEXOS, TIPOS_ANEXO, tipoAnexo } from "../utils/anexos";
 
 const MAX_SIZE_MB = 200;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
@@ -54,7 +31,7 @@ const FileAttachment = ({
   // Aceita varias imagens de uma vez (ate MAX_IMAGES); qualquer outro tipo
   // (PDF, texto, codigo) continua sendo tratado como anexo unico
   const processFiles = async (fileList) => {
-    const files = Array.from(fileList || []).filter((f) => ACCEPTED_TYPES[f.type]);
+    const files = Array.from(fileList || []).map((f) => ({ file: f, type: tipoAnexo(f) })).filter((f) => f.type);
     if (!files.length) {
       if (fileList?.length) alert("Tipo de arquivo não suportado.");
       return;
@@ -73,11 +50,11 @@ const FileAttachment = ({
         alert(`Maximo de ${MAX_IMAGES} imagens por vez. Usando as primeiras ${MAX_IMAGES}.`);
       }
       const loaded = await Promise.all(
-        limited.map(async (file) => ({
+        limited.map(async ({ file, type }) => ({
           name: file.name,
-          type: file.type,
+          type,
           size: file.size,
-          icon: ACCEPTED_TYPES[file.type],
+          icon: TIPOS_ANEXO[type],
           data: await readAsDataURL(file),
         }))
       );
@@ -85,17 +62,9 @@ const FileAttachment = ({
       return;
     }
 
-    const file = files[0];
+    const { file, type } = files[0];
     const data = await readAsDataURL(file);
-    onFileSelect([
-      {
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        icon: ACCEPTED_TYPES[file.type],
-        data,
-      },
-    ]);
+    onFileSelect([{ name: file.name, type, size: file.size, icon: TIPOS_ANEXO[type], data }]);
   };
 
   const handleClick = () => {
@@ -126,7 +95,7 @@ const FileAttachment = ({
         ref={inputRef}
         type="file"
         multiple
-        accept={[...Object.keys(ACCEPTED_TYPES), ".wav", ".webm", ".mp3", ".m4a", ".ogg", ".flac"].join(",")}
+        accept={ACEITAR_ANEXOS}
         onChange={handleFileChange}
         style={{ display: "none" }}
       />
@@ -149,8 +118,8 @@ const FileAttachment = ({
           transition: "opacity 0.2s ease",
           flexShrink: 0,
         }}
-        aria-label="Anexar arquivo"
-        title="Anexar arquivo"
+        aria-label="Anexar arquivo, inclui áudio"
+        title="Anexar arquivo (inclui áudio)"
       >
         {/* Ícone SVG de clipe simples */}
         <svg
@@ -166,10 +135,9 @@ const FileAttachment = ({
           <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66L9.41 17.41a2 2 0 0 1-2.83-2.83l8.49-8.48" />
         </svg>
         {showLabel && (
-          <span
-            style={{ fontSize: "13px", color: isDark ? "#e0f5f0" : "#071a14" }}
-          >
-            Anexar arquivo
+          <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
+            <span style={{ fontSize: "13px", color: isDark ? "#e0f5f0" : "#071a14" }}>Anexar arquivo</span>
+            <span style={{ fontSize: "10px", color: isDark ? "#7aada0" : "#2a6b5a" }}>inclui áudio para transcrever</span>
           </span>
         )}
       </button>

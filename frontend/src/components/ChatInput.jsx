@@ -3,6 +3,7 @@ import FileAttachment from "./FileAttachment";
 import FilePreview from "./FilePreview";
 import AudioRecorder from "./AudioRecorder";
 import AudioPreview from "./AudioPreview";
+import DiagnosticoQuebraGalho from "./DiagnosticoQuebraGalho";
 import { ehArquivoAudio, erroAudioArquivo, mergeTranscript, mimeAudioArquivo } from "../utils/transcription";
 import { transcribeAudio } from "../services/api";
 
@@ -508,6 +509,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showDiagnostico, setShowDiagnostico] = useState(false);
   const [useRAG, setUseRAG] = useState(false);
   const [showRAGCard, setShowRAGCard] = useState(false);
   const textareaRef = useRef(null);
@@ -630,6 +632,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
 
   return (
     <>
+      {showDiagnostico && <DiagnosticoQuebraGalho isDark={isDark} onClose={() => setShowDiagnostico(false)} />}
       {showCamera && (
         <CameraModal
           onCapture={(f) => addFiles([f])}
@@ -775,6 +778,14 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
                     disabled={isLoading || !!attachedAudio || attachedFiles.length >= MAX_IMAGES}
                     showLabel={true}
                   />
+                  <button type="button" onClick={() => { setShowDiagnostico(true); setShowTools(false); }}
+                    style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "8px", cursor: "pointer", border: "none", background: "transparent", textAlign: "left", width: "100%" }}>
+                    <span style={{ fontSize: "18px" }}>🩺</span>
+                    <span style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
+                      <span style={{ fontSize: "13px", color: isDark ? "#e0f5f0" : "#071a14" }}>Diagnóstico Quebra-Galho</span>
+                      <span style={{ fontSize: "10px", color: isDark ? "#7aada0" : "#2a6b5a" }}>rotas de imagem e últimos erros</span>
+                    </span>
+                  </button>
                   {/* CAMERA */}
                   <div onClick={() => { if (!isLoading && attachedFiles.length < MAX_IMAGES && !attachedAudio) { setShowCamera(true); setShowTools(false); } }}
                     style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", borderRadius: "8px", cursor: "pointer", opacity: isLoading || attachedFiles.length >= MAX_IMAGES || !!attachedAudio ? 0.4 : 1 }}
