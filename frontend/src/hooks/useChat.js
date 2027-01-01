@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { sendMessage, uploadKnowledge, extractPdfText } from "../services/api";
+import { textoDaMensagem } from "../utils/mensagemTexto";
 
 const getTime = () =>
   new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -12,13 +13,7 @@ const WELCOME_MESSAGE = {
 };
 
 // Garante que content do histórico é sempre string — nunca array
-const toHistoryString = (content) => {
-  if (!content) return "";
-  if (typeof content === "string") return content;
-  if (Array.isArray(content))
-    return content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]";
-  return String(content);
-};
+const toHistoryString = textoDaMensagem;
 
 const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudanteMode = false) => {
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
@@ -34,7 +29,8 @@ const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudante
     setMessages(savedMessages.map((m, i) => ({
       id: Date.now() + i,
       role: m.role,
-      content: m.content || "",
+      // Normaliza: content antigo em array/objeto derrubava a tela ao retomar.
+      content: textoDaMensagem(m.content),
       time: m.time || "",
     })));
     setHistory(savedMessages
