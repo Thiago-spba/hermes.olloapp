@@ -1,18 +1,25 @@
 import { useState, useRef, useEffect } from "react";
+import { transcribeAudio } from "../services/api";
 
-const AudioRecorder = ({ onAudioReady, isDark, disabled }) => {
+const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, isDark, disabled }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
   const streamRef = useRef(null);
+  const durationRef = useRef(0);
+  const recognitionRef = useRef(null);
+  const browserTranscriptRef = useRef("");
+  const recognitionActiveRef = useRef(false);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (mediaRecorderRef.current?.state === "recording")
         mediaRecorderRef.current.stop();
+      recognitionActiveRef.current = false;
+      try { recognitionRef.current?.stop(); } catch { /* ja parado */ }
       if (streamRef.current)
         streamRef.current.getTracks().forEach((t) => t.stop());
     };
@@ -84,6 +91,53 @@ const AudioRecorder = ({ onAudioReady, isDark, disabled }) => {
     return new Blob([wavBuffer], { type: "audio/wav" });
   };
 
+  const startBrowserTranscription = () => {
+    browserTranscriptRef.current = "";
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    try {
+      const recognition = new Recognition();
+      recognition.lang = "pt-BR";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            const text = event.results[i][0]?.transcript?.trim();
+            if (text) browserTranscriptRef.current = `${browserTranscriptRef.current} ${text}`.trim();
+          }
+        }
+      };
+      recognition.onerror = () => { /* Groq/áudio atual são a reserva */ };
+      recognition.onend = () => {
+        if (!recognitionActiveRef.current) return;
+        try { recognition.start(); } catch { /* reserva no fim da gravação */ }
+      };
+      recognitionRef.current = recognition;
+      recognitionActiveRef.current = true;
+      recognition.start();
+    } catch {
+      recognitionActiveRef.current = false;
+      recognitionRef.current = null;
+    }
+  };
+
+  const stopBrowserTranscription = async () => {
+    recognitionActiveRef.current = false;
+    try { recognitionRef.current?.stop(); } catch { /* ja parado */ }
+    recognitionRef.current = null;
+    // Pequena espera para o navegador entregar o último trecho final.
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    return browserTranscriptRef.current.trim();
+  };
+
+  const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -103,40 +157,69 @@ const AudioRecorder = ({ onAudioReady, isDark, disabled }) => {
       };
 
       mediaRecorder.onstop = async () => {
+        const recordedDuration = durationRef.current;
+        let audio = null;
         try {
           const blob = new Blob(chunksRef.current, { type: mimeType });
-          const wavBlob = await convertToWav(blob);
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            onAudioReady({
-              data: e.target.result,
+          try {
+            const wavBlob = await convertToWav(blob);
+            audio = {
+              data: await readAsDataUrl(wavBlob),
               type: "audio/wav",
-              duration,
+              duration: recordedDuration,
               name: "gravacao_" + Date.now() + ".wav",
-            });
-          };
-          reader.readAsDataURL(wavBlob);
-        } catch (err) {
-          console.error("Erro ao converter audio:", err);
-          // Fallback: envia o audio original sem conversao
-          const blob = new Blob(chunksRef.current, { type: mimeType });
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            onAudioReady({
-              data: e.target.result,
+            };
+          } catch (err) {
+            console.error("Erro ao converter audio:", err);
+            audio = {
+              data: await readAsDataUrl(blob),
               type: mimeType,
-              duration,
-              name: "gravacao_" + Date.now() + ".webm",
-            });
-          };
-          reader.readAsDataURL(blob);
+              duration: recordedDuration,
+              name: "gravacao_" + Date.now() + (mimeType.includes("mp4") ? ".m4a" : ".webm"),
+            };
+          }
+
+          // 1) Navegador, grátis. Se deu texto, ele vai editável ao campo e
+          // o áudio NÃO é anexado, para não transcrever/enviar em dobro.
+          const browserText = await stopBrowserTranscription();
+          if (browserText && onTranscriptReady) {
+            onTranscriptReady(browserText);
+            return;
+          }
+
+          // 2) Groq Whisper já existente no backend, sem chave no frontend.
+          if (onTranscriptReady) {
+            onTranscribingChange?.(true);
+            try {
+              const base64 = audio.data.includes(",") ? audio.data.split(",")[1] : audio.data;
+              const groqText = await transcribeAudio(base64, audio.type);
+              if (groqText) {
+                onTranscriptReady(groqText);
+                return;
+              }
+            } catch (err) {
+              console.error("Transcricao indisponivel; mantendo audio:", err);
+            } finally {
+              onTranscribingChange?.(false);
+            }
+          }
+
+          // 3) Reserva: comportamento atual, áudio anexado para enviar.
+          onAudioReady(audio);
+        } finally {
+          recognitionActiveRef.current = false;
+          try { recognitionRef.current?.stop(); } catch { /* ja parado */ }
+          stream.getTracks().forEach((t) => t.stop());
+          durationRef.current = 0;
+          setDuration(0);
         }
-        stream.getTracks().forEach((t) => t.stop());
-        setDuration(0);
       };
 
       mediaRecorderRef.current = mediaRecorder;
+      durationRef.current = 0;
+      setDuration(0);
       mediaRecorder.start(250);
+      startBrowserTranscription();
       setIsRecording(true);
 
       timerRef.current = setInterval(() => {
@@ -145,6 +228,7 @@ const AudioRecorder = ({ onAudioReady, isDark, disabled }) => {
             stopRecording();
             return prev;
           }
+          durationRef.current = prev + 1;
           return prev + 1;
         });
       }, 1000);

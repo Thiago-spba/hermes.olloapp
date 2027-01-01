@@ -70,7 +70,7 @@ await teste("PDF (leitura e busca de trecho)", async () => {
 });
 
 // 4) Codigo do Hermes carrega sem erro (so confere os modulos de servicos e rotas)
-for (const f of ["src/services/ollama.js", "src/services/whisper.js", "src/services/database.js", "src/services/baseConhecimento.js", "src/routes/chat.js", "src/routes/auth.js", "src/routes/verifySupremo.js", "src/middleware/sanitize.js", "src/middleware/cors.js"]) {
+for (const f of ["src/services/ollama.js", "src/services/quebraGalho.js", "src/services/whisper.js", "src/services/database.js", "src/services/baseConhecimento.js", "src/routes/chat.js", "src/routes/auth.js", "src/routes/verifySupremo.js", "src/middleware/sanitize.js", "src/middleware/cors.js"]) {
   if (fs.existsSync(path.join(raiz, f))) await teste("carrega " + f, async () => { await import("../" + f); });
 }
 
@@ -84,6 +84,13 @@ await teste("data de hoje e titulo-resumo", async () => {
   exige(limparTituloResumo("Titulo: Soma de fracoes no setimo ano da escola municipal") === "Soma de fracoes no setimo ano da escola", "limite de 8 palavras");
   exige(limparTituloResumo("") === null && limparTituloResumo(null) === null, "vazio vira null");
   exige(typeof gerarTituloResumo === "function", "gerador de titulo existe");
+});
+
+await teste("Quebra-Galho so aceita OpenRouter gratuito", async () => {
+  const { modeloOpenRouterGratuito, provedoresQuebraGalho } = await import("../src/services/quebraGalho.js");
+  exige(modeloOpenRouterGratuito("openrouter/free"), "router free");
+  exige(!modeloOpenRouterGratuito("anthropic/claude-sonnet"), "modelo pago recusado");
+  exige(provedoresQuebraGalho({}).length === 0, "sem chave nao inventa provedor");
 });
 
 // 5) Chaves essenciais existem (so confere se estao preenchidas, nunca mostra o valor)
