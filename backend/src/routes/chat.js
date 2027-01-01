@@ -65,9 +65,16 @@ router.post("/", auth, validateChat, async (req, res) => {
         if (transcribed) {
           finalMessage = `${finalMessage} ${transcribed}`.trim()
           messageForHistory = finalMessage
+        } else if (!finalMessage) {
+          finalMessage = "[Nao consegui transcrever o audio enviado. Avise isso de forma curta e peca para gravar de novo ou escrever a pergunta.]"
+          messageForHistory = "[Audio enviado - transcricao falhou]"
         }
       } catch (whisperError) {
         console.error("Whisper ERRO:", whisperError.message)
+        if (!finalMessage) {
+          finalMessage = "[Nao consegui transcrever o audio enviado. Avise isso de forma curta e peca para gravar de novo ou escrever a pergunta.]"
+          messageForHistory = "[Audio enviado - transcricao falhou]"
+        }
       }
     }
 

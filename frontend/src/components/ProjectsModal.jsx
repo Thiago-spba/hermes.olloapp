@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { jsonSeguro, projetosSeguros } from "../utils/dadosAntigos";
 import {
   saveProject,
   getProjects,
@@ -51,11 +52,11 @@ const ProjectsModal = ({ isDark, onClose, onSelectProject, userId }) => {
     const load = async () => {
       try {
         const list = await getProjects(userId);
-        setProjects(list);
+        setProjects(projetosSeguros(list));
       } catch {
         // fallback localStorage
         const saved = localStorage.getItem("hermes-projects");
-        if (saved) setProjects(JSON.parse(saved));
+        if (saved) setProjects(projetosSeguros(jsonSeguro(saved, [])));
       } finally {
         setLoading(false);
       }

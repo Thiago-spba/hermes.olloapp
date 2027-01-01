@@ -1,6 +1,8 @@
 import { useState, useCallback } from "react";
 import { sendMessage, uploadKnowledge, extractPdfText } from "../services/api";
 import { textoDaMensagem } from "../utils/mensagemTexto";
+import { devePersistirModelo, modeloInicial, modeloValido } from "../utils/modeloIA";
+import { mensagensSeguras } from "../utils/dadosAntigos";
 
 const getTime = () =>
   new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -21,27 +23,28 @@ const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudante
   const [history, setHistory] = useState([]);
   const [activeProject, setActiveProject] = useState(null);
   const [selectedModel, setSelectedModel] = useState(() =>
-    localStorage.getItem("hermes-model") || "thiago-doutor"
+    modeloInicial(localStorage.getItem("hermes-model"))
   );
 
   const loadMessages = useCallback((savedMessages) => {
-    if (!savedMessages?.length) return;
-    setMessages(savedMessages.map((m, i) => ({
+    const seguras = mensagensSeguras(savedMessages);
+    if (!seguras.length) return;
+    setMessages(seguras.map((m, i) => ({
+      ...m,
       id: Date.now() + i,
-      role: m.role,
-      // Normaliza: content antigo em array/objeto derrubava a tela ao retomar.
-      content: textoDaMensagem(m.content),
-      time: m.time || "",
     })));
-    setHistory(savedMessages
+    setHistory(seguras
       .filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => ({ role: m.role, content: toHistoryString(m.content) }))
     );
   }, []);
 
   const changeModel = useCallback((modelKey) => {
-    setSelectedModel(modelKey);
-    localStorage.setItem("hermes-model", modelKey);
+    const key = modeloValido(modelKey);
+    setSelectedModel(key);
+    // Paga nao fica selecionada ao reabrir: so gratuita e lembrada.
+    if (devePersistirModelo(key)) localStorage.setItem("hermes-model", key);
+    else localStorage.removeItem("hermes-model");
   }, []);
 
   const sendUserMessage = useCallback(async (text, files = [], audio = null, useRAG = false) => {
