@@ -6,6 +6,7 @@ import {
   mensagensTemImagem,
   modeloOpenRouterGratuito,
   diagnosticoQuebraGalho,
+  limparUltimosErrosQuebraGalho,
   provedoresQuebraGalho,
   reduzirMensagens,
   responderQuebraGalho,
@@ -175,4 +176,19 @@ test("falha guarda provedor e codigo, sem mensagem do provedor", async () => {
       return true;
     },
   );
+});
+
+test("diagnostico guarda ultimos codigos sem mensagem nem segredo", async () => {
+  limparUltimosErrosQuebraGalho();
+  const erro = Object.assign(new Error("segredo-nao-mostrar"), { codigo: "http_503" });
+  await assert.rejects(responderQuebraGalho(
+    [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,abc" } }] }],
+    { provedores: [{ id: "freellm", modelo: "free", modeloVisao: "free" }], inicio: 0, chamarProvedor: async () => { throw erro; } },
+  ));
+  const d = diagnosticoQuebraGalho({ FREELLM_API_KEY: "segredo-nao-mostrar" });
+  assert.equal(d.ultimosErros[0].provedor, "freellm");
+  assert.equal(d.ultimosErros[0].codigo, "http_503");
+  assert.equal(d.ultimosErros[0].imagem, true);
+  assert.equal(JSON.stringify(d).includes("segredo-nao-mostrar"), false);
+  assert.equal(JSON.stringify(d).includes("base64"), false);
 });
