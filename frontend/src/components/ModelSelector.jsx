@@ -321,7 +321,9 @@ const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
                 <span>
                   <NomeModelo modelKey={key} name={model.name} />
                   {key === "thiago-supremo" ? " 🔒" : ""}
-                  {key === "thiago-quebra-galho" && <span style={{ fontSize: "10px", opacity: 0.65 }}> · sem dados pessoais</span>}
+                  {key === "thiago-quebra-galho" && <span style={{ fontSize: "10px", opacity: 0.65 }}> · não usar dados importantes</span>}
+                  {(key === "thiago-analiza" || key === "thiago-quebra-galho") && <span style={{ fontSize: "10px", opacity: 0.65 }}> · lê imagem grátis</span>}
+                  {(key === "thiago-jr" || key === "thiago-senior") && <span style={{ fontSize: "10px", opacity: 0.65 }}> · só texto</span>}
                 </span>
                 <span
                   style={{

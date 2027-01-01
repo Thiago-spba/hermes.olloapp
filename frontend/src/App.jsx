@@ -8,6 +8,7 @@ import Login from "./components/Login";
 import PinSetup from "./components/PinSetup";
 import ConversationList from "./components/ConversationList";
 import ModelSelector from "./components/ModelSelector";
+import PrivacyCard from "./components/PrivacyCard";
 import ProjectsModal from "./components/ProjectsModal";
 import KnowledgePanel from "./components/KnowledgePanel";
 import NotebookPanel from "./components/NotebookPanel";
@@ -417,17 +418,32 @@ const App = () => {
     setShowProjects(false);
   };
 
+  // Card de privacidade: aparece so na troca de IA, sem salvar preferencia.
+  const [trocaPendente, setTrocaPendente] = useState(null);
+  const pedirTrocaIA = (key, depois = null) => {
+    if (!key || key === selectedModel) { depois?.(); return; }
+    setTrocaPendente({ key, depois });
+  };
+  const confirmarTrocaIA = () => {
+    if (!trocaPendente) return;
+    const { key, depois } = trocaPendente;
+    setTrocaPendente(null);
+    changeModel(key);
+    depois?.();
+  };
+
   // IA gratuita falhou: o usuario escolhe outra IA e a ultima pergunta e enviada de novo
   const [reenviar, setReenviar] = useState(null);
   const handleEscolherIA = (key) => {
     const ultima = [...messages].reverse().find((m) => m.role === "user");
-    if (!ultima || !ultima.content) return;
-    changeModel(key);
-    setReenviar({ key, text: ultima.content });
+    const arquivos = ultima?.files?.length ? ultima.files : (ultima?.file ? [ultima.file] : []);
+    if (!ultima || (!ultima.content && !arquivos.length)) return;
+    // Reenvia texto E imagem: sem isso, a nova IA responderia sem ver a foto.
+    pedirTrocaIA(key, () => setReenviar({ key, text: ultima.content || "", files: arquivos }));
   };
   useEffect(() => {
     if (reenviar && selectedModel === reenviar.key) {
-      sendUserMessage(reenviar.text);
+      sendUserMessage(reenviar.text, reenviar.files || []);
       setReenviar(null);
     }
   }, [reenviar, selectedModel, sendUserMessage]);
@@ -499,6 +515,14 @@ const App = () => {
           body, html { background: #fff !important; }
         }
       `}</style>
+      {trocaPendente && (
+        <PrivacyCard
+          modelKey={trocaPendente.key}
+          isDark={isDark}
+          onConfirm={confirmarTrocaIA}
+          onCancel={() => setTrocaPendente(null)}
+        />
+      )}
       <div className="hermes-print-hide">
         <Header
           isConnected={isConnected}
@@ -760,7 +784,7 @@ const App = () => {
         {!docMode && (
           <ModelSelector
             selectedModel={selectedModel}
-            onModelChange={changeModel}
+            onModelChange={(key) => pedirTrocaIA(key)}
             isDark={isDark}
           />
         )}

@@ -194,12 +194,20 @@ const OPCOES_OUTRA_IA = [
   ["thiago-senior", "🧠 Thiago Sênior", "grátis"],
   ["thiago-doutor", "🎓 Thiago Doutor", "usa crédito"],
 ];
+// Com imagem, Jr/Senior (so texto) nao entram: so visao gratis ou paga confirmada.
+const OPCOES_IMAGEM = [
+  ["thiago-analiza", "🔎 Thiago Analiza", "imagem grátis"],
+  ["thiago-quebra-galho", "🛠️ Quebra-Galho", "imagem grátis"],
+  ["thiago-doutor", "🎓 Thiago Doutor", "imagem usa crédito"],
+];
 
 const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false, podeEscolher = false, onEscolherIA }) => {
   const temEscolha = message.role === "assistant" && (message.content || "").includes(MARCADOR_ESCOLHER_IA);
   const viaModelo = message.role === "assistant" ? ((message.content || "").match(VIA_RE) || [])[1] : null;
   const textoPuro = (message.content || "").replace(new RegExp(VIA_RE.source, "g"), "");
   const conteudoVisivel = temEscolha ? textoPuro.split(MARCADOR_ESCOLHER_IA).join("").trimEnd() : textoPuro;
+  const escolhaDeImagem = temEscolha && conteudoVisivel.includes("📷");
+  const opcoesOutraIA = escolhaDeImagem ? OPCOES_IMAGEM : OPCOES_OUTRA_IA;
   const [escolheu, setEscolheu] = useState(false);
   const isUser = message.role === "user";
   const isError = message.role === "error";
@@ -394,16 +402,18 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
             )}
             {temEscolha && podeEscolher && !escolheu && onEscolherIA && (
               <div style={{ margin: "10px 0 4px", padding: "12px 14px", borderRadius: "12px", border: `1px solid ${docMode ? "#ccc" : isDark ? "rgba(0,229,170,0.25)" : "rgba(0,150,100,0.4)"}`, background: isDark ? "rgba(0,0,0,0.25)" : "rgba(255,255,255,0.7)", color: isDark ? "#e0f5f0" : "#071a14" }}>
-                <div style={{ fontSize: "14px", fontWeight: 600, marginBottom: "8px" }}>🛠️ A Quebra-Galho não conseguiu responder agora. Quer tentar com outra IA?</div>
+                <div style={{ fontSize: "14px", fontWeight: 600, marginBottom: "8px" }}>Quer tentar com outra IA?</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                  {OPCOES_OUTRA_IA.map(([k, nome, nota]) => (
+                  {opcoesOutraIA.map(([k, nome, nota]) => (
                     <button key={k} onClick={() => { setEscolheu(true); onEscolherIA(k); }} style={{ padding: "7px 12px", borderRadius: "18px", border: `1px solid ${isDark ? "#143d2e" : "#b0ddd4"}`, background: "transparent", color: "inherit", fontSize: "13px", cursor: "pointer" }}>
                       {nome} <span style={{ fontSize: "11px", opacity: 0.65 }}>· {nota}</span>
                     </button>
                   ))}
-                  <button onClick={() => { setEscolheu(true); onEscolherIA("thiago-quebra-galho"); }} style={{ padding: "7px 12px", borderRadius: "18px", border: `1px dashed ${isDark ? "#143d2e" : "#b0ddd4"}`, background: "transparent", color: "inherit", fontSize: "13px", cursor: "pointer" }}>
-                    ↻ Tentar de novo
-                  </button>
+                  {!escolhaDeImagem && (
+                    <button onClick={() => { setEscolheu(true); onEscolherIA("thiago-quebra-galho"); }} style={{ padding: "7px 12px", borderRadius: "18px", border: `1px dashed ${isDark ? "#143d2e" : "#b0ddd4"}`, background: "transparent", color: "inherit", fontSize: "13px", cursor: "pointer" }}>
+                      ↻ Tentar de novo
+                    </button>
+                  )}
                 </div>
               </div>
             )}

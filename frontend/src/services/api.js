@@ -161,7 +161,7 @@ export const checkHealth = async () => {
 
 export const MODELS = {
   "thiago-analiza":      { name: "🔎 Thiago Analiza",      provider: "cohere",    free: true },
-  "thiago-jr":           { name: "⚙️ Thiago Jr",           provider: "mistral",   free: true },
+  "thiago-jr":           { name: "⚙️ Thiago Jr",           provider: "groq",      free: true },
   "thiago-senior":       { name: "🧠 Thiago Sênior",       provider: "groq",      free: true },
   "thiago-doutor":       { name: "🎓 Thiago Doutor",       provider: "anthropic", free: false },
   "thiago-especialista": { name: "🔬 Thiago Especialista", provider: "anthropic", free: false },

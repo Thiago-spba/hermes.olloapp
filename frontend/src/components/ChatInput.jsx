@@ -495,7 +495,7 @@ const CameraModal = ({ onCapture, onClose, isDark }) => {
 };
 
 // ============ CHAT INPUT ============
-const VISION_MODELS = ["thiago-doutor", "thiago-especialista", "thiago-supremo"];
+const VISION_MODELS = ["thiago-analiza", "thiago-quebra-galho", "thiago-doutor", "thiago-especialista", "thiago-supremo"];
 const MAX_IMAGES = 5;
 
 const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
@@ -589,7 +589,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
     if ((!trimmed && !attachedFiles.length && !attachedAudio) || isLoading || isTranscribing) return;
     const hasImage = attachedFiles.some((f) => f.type?.startsWith("image/"));
     if (hasImage && !VISION_MODELS.includes(selectedModel)) {
-      alert("📷 Este modelo nao suporta imagens.\nUse Thiago Doutor, Especialista ou Supremo.");
+      alert("📷 Esta IA não lê imagem e eu não vou trocar sozinho para uma paga.\nGrátis: Thiago Analiza ou Quebra-Galho. Pago: Thiago Doutor, Especialista ou Supremo.");
       return;
     }
     onSend(trimmed, attachedFiles, attachedAudio, useRAG);
