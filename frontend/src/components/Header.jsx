@@ -52,8 +52,12 @@ const Header = ({
   }, [fontSize]);
 
   useEffect(() => {
+    // Nem todo navegador/WebView tem speechSynthesis: sem a guarda, o erro
+    // aqui derruba o app inteiro (tela escura em branco depois do login).
+    const synth = window.speechSynthesis;
+    if (!synth?.getVoices) return;
     const load = () => {
-      const all = window.speechSynthesis.getVoices();
+      const all = synth.getVoices();
       if (all.length === 0 || loadedRef.current) return;
       loadedRef.current = true;
       const ptVoices = all.filter((v) => v.lang.startsWith("pt"));
@@ -72,7 +76,7 @@ const Header = ({
       }
     };
     load();
-    window.speechSynthesis.onvoiceschanged = load;
+    synth.onvoiceschanged = load;
     setTimeout(load, 500);
     setTimeout(load, 1500);
     setTimeout(load, 3000);
@@ -83,6 +87,7 @@ const Header = ({
     window.hermesVoice = voice;
     localStorage.setItem("hermes-voice", voice.name);
     setShowVoices(false);
+    if (!window.speechSynthesis) return;
     const u = new SpeechSynthesisUtterance("Olá, sou o Hermes!");
     u.voice = voice;
     u.lang = voice.lang;
