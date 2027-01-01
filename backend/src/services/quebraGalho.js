@@ -83,6 +83,21 @@ export const provedoresQuebraGalho = (env = process.env) => {
   return provedores.sort((a, b) => (prioridade[a.id] ?? 9) - (prioridade[b.id] ?? 9));
 };
 
+// Ultimos erros em memoria: somente provedor, codigo, rodada, imagem e hora.
+// Nunca guarda mensagem do provedor, chave, foto ou texto da conversa.
+const ultimosErrosQuebraGalho = [];
+const registrarErroQuebraGalho = ({ provedor, codigo, rodada = null, imagem = false }) => {
+  ultimosErrosQuebraGalho.unshift({
+    provedor: String(provedor || "nenhum").replace(/[^\w-]/g, "").slice(0, 40),
+    codigo: String(codigo || "erro_provedor").replace(/[^\w-]/g, "").slice(0, 60),
+    rodada,
+    imagem: Boolean(imagem),
+    em: new Date().toISOString(),
+  });
+  ultimosErrosQuebraGalho.splice(20);
+};
+export const limparUltimosErrosQuebraGalho = () => { ultimosErrosQuebraGalho.length = 0; };
+
 // Diagnostico seguro: somente nomes de variaveis e sim/nao. Nunca devolve
 // valor de chave, URL com segredo, foto ou texto da conversa.
 export const diagnosticoQuebraGalho = (env = process.env) => {
@@ -98,6 +113,7 @@ export const diagnosticoQuebraGalho = (env = process.env) => {
     ordem: provedores.map((p) => p.id),
     rotasImagem: provedores.filter((p) => p.modeloVisao).map((p) => p.id),
     pagoAutomatico: false,
+    ultimosErros: ultimosErrosQuebraGalho.map((e) => ({ ...e })),
     provedores: {
       freellm: item("freellm", ["FREELLM_API_KEY", "FREELLM_MODEL", "FREELLM_VISION_MODEL", "FREELLM_URL"]),
       openrouter: item("openrouter", ["OPENROUTER_API_KEY", "OPENROUTER_FREE_MODEL", "OPENROUTER_FREE_VISION_MODEL"]),
@@ -310,6 +326,7 @@ export const responderQuebraGalho = async (messages, opcoes = {}) => {
       temImagem ? "sem_reserva_imagem" : "sem_reserva",
     );
     erro.tentativas = [];
+    registrarErroQuebraGalho({ provedor: "nenhum", codigo: erro.codigo, imagem: temImagem });
     erro.diagnostico = diagnosticoQuebraGalho(env);
     throw erro;
   }
@@ -335,6 +352,7 @@ export const responderQuebraGalho = async (messages, opcoes = {}) => {
         const textoResposta = String(resultado?.texto || "").trim();
         if (!textoResposta || recusou(textoResposta)) {
           erros.push({ provedor: provedor.id, codigo: "vazio_ou_recusa", rodada });
+          registrarErroQuebraGalho({ provedor: provedor.id, codigo: "vazio_ou_recusa", rodada, imagem: temImagem });
           continue;
         }
         return {
@@ -354,6 +372,8 @@ export const responderQuebraGalho = async (messages, opcoes = {}) => {
             : "erro_provedor")),
           rodada,
         });
+        const ultimo = erros[erros.length - 1];
+        registrarErroQuebraGalho({ ...ultimo, imagem: temImagem });
       }
     }
   }

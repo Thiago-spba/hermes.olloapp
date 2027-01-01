@@ -272,3 +272,10 @@ export const transcribeAudio = async (audio, audioMime = "audio/wav") => {
   const data = await response.json()
   return typeof data.text === "string" ? data.text.trim() : ""
 }
+
+export const getDiagnosticoQuebraGalho = async () => {
+  const headers = await authHeaders(false)
+  const response = await fetch(`${API_URL}/api/diagnostico/quebra-galho`, { headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
