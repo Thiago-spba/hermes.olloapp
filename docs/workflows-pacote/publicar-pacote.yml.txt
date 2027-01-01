@@ -1,0 +1,98 @@
+# Publica o pacote Hermes inteiro (backend + site) com UMA aprovacao.
+# Roda quando a branch "publicar-pacote" recebe envio e so continua depois
+# que o aprovador do ambiente "producao" (Thiago) aprovar no GitHub.
+# Ordem: testes -> backend com backup/smoke/rollback -> build e site.
+name: Publicar pacote Hermes (backend + site)
+
+on:
+  push:
+    branches: [publicar-pacote]
+
+concurrency:
+  group: publicar-pacote-hermes
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment: producao
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Testes backend e frontend
+        run: |
+          cd backend && npm ci --omit=dev && npm test
+          cd ../frontend && npm ci && npm test
+
+      - name: Preparar chave de acesso
+        env:
+          HERMES_SSH_KEY: ${{ secrets.HERMES_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HERMES_SSH_KEY" > ~/.ssh/hermes.key
+          chmod 600 ~/.ssh/hermes.key
+
+      - name: Backend com backup, smoke test e rollback
+        env:
+          HERMES_SRV: ${{ secrets.HERMES_SRV }}
+        run: |
+          dest=/home/ubuntu/hermes/backend
+          stamp=$(date +%Y%m%d-%H%M%S)
+          echo "1/5 Fazendo backup no servidor..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+            "cd $dest && mkdir -p ../backups && tar czf ../backups/deploy-$stamp.tgz src scripts package.json package-lock.json 2>/dev/null; ls ../backups | tail -n 3"
+          echo "2/5 Copiando arquivos..."
+          scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
+            backend/package.json backend/package-lock.json "$HERMES_SRV:$dest/"
+          scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
+            backend/src backend/scripts "$HERMES_SRV:$dest/"
+          echo "3/5 Instalando versoes exatas e testando..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
+          cd $dest
+          npm ci --omit=dev 2>&1 | tail -n 2
+          if node --import dotenv/config scripts/smoke-test.mjs 2>&1 | grep -v injected | tee /tmp/smoke.txt | tail -n 25 | grep -q "TUDO OK"; then
+            echo "TESTE OK"
+          else
+            cat /tmp/smoke.txt | grep -E "FALHA|RESULTADO"
+            echo "TESTE FALHOU - voltando ao backup anterior"
+            rm -rf src scripts && tar xzf ../backups/deploy-$stamp.tgz && npm ci --omit=dev 2>&1 | tail -n 1
+            exit 3
+          fi
+          echo "4/5 Reiniciando..."
+          pm2 restart all --update-env > /dev/null 2>&1
+          sleep 2
+          pm2 list | grep -E "online|errored"
+          ls ../backups/deploy-*.tgz | head -n -5 | xargs -r rm -f
+          echo "5/5 Backend publicado."
+          REMOTO
+
+      - name: Gerar o site
+        working-directory: frontend
+        run: npm run build
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+
+      - name: Publicar site no Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_HERMES_AI_AGENT_44A54 }}
+          channelId: live
+          projectId: hermes-ai-agent-44a54
+          entryPoint: frontend

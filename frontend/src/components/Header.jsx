@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { numeroSeguro } from "../utils/dadosAntigos";
 
 const Header = ({
   isConnected,
@@ -31,9 +32,9 @@ const Header = ({
   const [activeSection, setActiveSection] = useState(null);
   const [showStudyCard, setShowStudyCard] = useState(false); // ✅ ADICIONADO
   const [rate, setRate] = useState(() =>
-    parseFloat(localStorage.getItem("hermes-rate") || "1.1"),
+    numeroSeguro(localStorage.getItem("hermes-rate"), 1.1, 0.5, 2),
   );
-  const [fontSize, setFontSize] = useState(() => parseInt(localStorage.getItem("hermes-fontsize") || "15"));
+  const [fontSize, setFontSize] = useState(() => Math.round(numeroSeguro(localStorage.getItem("hermes-fontsize"), 15, 12, 22)));
   const wakeLockRef = useRef(null);
   const loadedRef = useRef(false);
 
@@ -52,8 +53,12 @@ const Header = ({
   }, [fontSize]);
 
   useEffect(() => {
+    // Nem todo navegador/WebView tem speechSynthesis: sem a guarda, o erro
+    // aqui derruba o app inteiro (tela escura em branco depois do login).
+    const synth = window.speechSynthesis;
+    if (!synth?.getVoices) return;
     const load = () => {
-      const all = window.speechSynthesis.getVoices();
+      const all = synth.getVoices();
       if (all.length === 0 || loadedRef.current) return;
       loadedRef.current = true;
       const ptVoices = all.filter((v) => v.lang.startsWith("pt"));
@@ -72,7 +77,7 @@ const Header = ({
       }
     };
     load();
-    window.speechSynthesis.onvoiceschanged = load;
+    synth.onvoiceschanged = load;
     setTimeout(load, 500);
     setTimeout(load, 1500);
     setTimeout(load, 3000);
@@ -83,6 +88,7 @@ const Header = ({
     window.hermesVoice = voice;
     localStorage.setItem("hermes-voice", voice.name);
     setShowVoices(false);
+    if (!window.speechSynthesis) return;
     const u = new SpeechSynthesisUtterance("Olá, sou o Hermes!");
     u.voice = voice;
     u.lang = voice.lang;

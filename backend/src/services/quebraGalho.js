@@ -1,5 +1,6 @@
 // Quebra-Galho: reservas gratuitas em rodizio.
-// Ordem base combinada: Cloudflare -> Google Flash-Lite -> OpenRouter.
+// Ordem base combinada: FreeLLMAPI Vision -> OpenRouter direto ->
+// Cloudflare -> Google Flash-Lite. O ponto de partida gira a cada pergunta.
 // O ponto de partida gira a cada pergunta para usar um pouco de cada cota.
 // Nenhum caminho daqui chama modelo pago: OpenRouter so aceita
 // "openrouter/free" ou modelo terminado em ":free".
@@ -58,21 +59,58 @@ export const provedoresQuebraGalho = (env = process.env) => {
     });
   }
 
-  // Reserva antiga do servidor. Fica por ultimo para nao quebrar quem ainda
-  // nao cadastrou as chaves novas; ela tambem e gratuita.
+  // FreeLLMAPI do servidor: primeira rota combinada. Com imagem, o painel
+  // dele deve rotear somente para modelos com selo Vision e gratuitos.
+  // FREELLM_VISION_MODEL=off desliga a visao dele sem desligar o texto.
   const freellmKey = texto(env.FREELLM_API_KEY);
   if (freellmKey) {
+    const modeloFreellm = texto(env.FREELLM_MODEL) || "free";
+    const visaoFreellm = texto(env.FREELLM_VISION_MODEL);
     provedores.push({
       id: "freellm",
       nome: "FreeLLMAPI",
       tipo: "openai",
       url: texto(env.FREELLM_URL) || "http://127.0.0.1:3101/v1/chat/completions",
       apiKey: freellmKey,
-      modelo: texto(env.FREELLM_MODEL) || "free",
+      modelo: modeloFreellm,
+      ...(/^(off|none|nao|não)$/i.test(visaoFreellm)
+        ? {}
+        : { modeloVisao: visaoFreellm || modeloFreellm }),
     });
   }
 
-  return provedores;
+  const prioridade = { freellm: 0, openrouter: 1, cloudflare: 2, google: 3 };
+  return provedores.sort((a, b) => (prioridade[a.id] ?? 9) - (prioridade[b.id] ?? 9));
+};
+
+// Diagnostico seguro: somente nomes de variaveis e sim/nao. Nunca devolve
+// valor de chave, URL com segredo, foto ou texto da conversa.
+export const diagnosticoQuebraGalho = (env = process.env) => {
+  const presente = (...nomes) => nomes.some((nome) => Boolean(texto(env[nome])));
+  const provedores = provedoresQuebraGalho(env);
+  const porId = Object.fromEntries(provedores.map((p) => [p.id, p]));
+  const item = (id, variaveis) => ({
+    configurado: Boolean(porId[id]),
+    visaoConfigurada: Boolean(porId[id]?.modeloVisao),
+    variaveis: Object.fromEntries(variaveis.map((nome) => [nome, presente(nome)])),
+  });
+  return {
+    ordem: provedores.map((p) => p.id),
+    rotasImagem: provedores.filter((p) => p.modeloVisao).map((p) => p.id),
+    pagoAutomatico: false,
+    provedores: {
+      freellm: item("freellm", ["FREELLM_API_KEY", "FREELLM_MODEL", "FREELLM_VISION_MODEL", "FREELLM_URL"]),
+      openrouter: item("openrouter", ["OPENROUTER_API_KEY", "OPENROUTER_FREE_MODEL", "OPENROUTER_FREE_VISION_MODEL"]),
+      cloudflare: item("cloudflare", ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_AI_VISION_MODEL"]),
+      google: item("google", ["GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY", "GEMINI_VISION_MODEL"]),
+    },
+  };
+};
+
+const erroComCodigo = (mensagem, codigo) => {
+  const erro = new Error(mensagem);
+  erro.codigo = String(codigo || "erro_provedor");
+  return erro;
 };
 
 let proximoInicio = 0;
@@ -194,7 +232,7 @@ const chamarOpenAiCompativel = async (provedor, messages, signal) => {
     body: JSON.stringify({ model: provedor.modelo, messages, stream: true, temperature: 0.7 }),
     signal,
   });
-  if (!response.ok) throw new Error(`${provedor.nome} erro ${response.status}`);
+  if (!response.ok) throw erroComCodigo(`${provedor.nome} erro ${response.status}`, `http_${response.status}`);
   const { texto: resposta, modeloReal } = await lerSse(response, (obj) =>
     obj.choices?.[0]?.delta?.content || obj.choices?.[0]?.message?.content || "");
   return { texto: resposta, modeloReal: modeloReal || provedor.modelo };
@@ -230,7 +268,7 @@ const chamarGemini = async (provedor, messages, signal) => {
       signal,
     },
   );
-  if (!response.ok) throw new Error(`${provedor.nome} erro ${response.status}`);
+  if (!response.ok) throw erroComCodigo(`${provedor.nome} erro ${response.status}`, `http_${response.status}`);
   const { texto: resposta } = await lerSse(response, (obj) =>
     (obj.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join(""));
   return { texto: resposta, modeloReal: provedor.modelo };
@@ -243,6 +281,9 @@ const chamarProvedor = async (provedor, messages, timeoutMs) => {
     return provedor.tipo === "gemini"
       ? await chamarGemini(provedor, messages, ctrl.signal)
       : await chamarOpenAiCompativel(provedor, messages, ctrl.signal);
+  } catch (e) {
+    if (e?.name === "AbortError") throw erroComCodigo("tempo limite da reserva gratuita", "timeout");
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -262,9 +303,15 @@ export const responderQuebraGalho = async (messages, opcoes = {}) => {
     : todos;
   const provedores = girarProvedores(aptos, opcoes.inicio ?? null);
   if (!provedores.length) {
-    throw new Error(temImagem
-      ? "Quebra-Galho sem reserva gratuita de imagem configurada"
-      : "Quebra-Galho sem reserva gratuita configurada");
+    const erro = erroComCodigo(
+      temImagem
+        ? "Quebra-Galho sem reserva gratuita de imagem configurada"
+        : "Quebra-Galho sem reserva gratuita configurada",
+      temImagem ? "sem_reserva_imagem" : "sem_reserva",
+    );
+    erro.tentativas = [];
+    erro.diagnostico = diagnosticoQuebraGalho(env);
+    throw erro;
   }
 
   const chamar = opcoes.chamarProvedor || chamarProvedor;
@@ -287,7 +334,7 @@ export const responderQuebraGalho = async (messages, opcoes = {}) => {
         const resultado = await chamar(provedor, mensagensDaRodada, timeoutMs);
         const textoResposta = String(resultado?.texto || "").trim();
         if (!textoResposta || recusou(textoResposta)) {
-          erros.push(`${provedor.id}: resposta vazia ou recusa`);
+          erros.push({ provedor: provedor.id, codigo: "vazio_ou_recusa", rodada });
           continue;
         }
         return {
@@ -298,12 +345,22 @@ export const responderQuebraGalho = async (messages, opcoes = {}) => {
           rodada,
         };
       } catch (e) {
-        erros.push(`${provedor.id}: ${String(e?.message || e).slice(0, 120)}`);
+        // So provedor + codigo: mensagem do provedor pode conter detalhe
+        // da conta/pedido e nao vai para tela nem para o diagnostico.
+        erros.push({
+          provedor: provedor.id,
+          codigo: String(e?.codigo || (/\b(401|402|403|404|408|409|413|422|429|500|502|503|504)\b/.exec(String(e?.message || ""))?.[1]
+            ? `http_${/\b(401|402|403|404|408|409|413|422|429|500|502|503|504)\b/.exec(String(e?.message || ""))[1]}`
+            : "erro_provedor")),
+          rodada,
+        });
       }
     }
   }
 
-  const erro = new Error(`Quebra-Galho sem resposta gratuita (${erros.join("; ")})`);
+  const resumo = erros.map((e) => `${e.provedor}:${e.codigo}`).join("; ");
+  const erro = erroComCodigo(`Quebra-Galho sem resposta gratuita (${resumo})`, "sem_resposta_gratuita");
   erro.tentativas = erros;
+  erro.diagnostico = diagnosticoQuebraGalho(env);
   throw erro;
 };

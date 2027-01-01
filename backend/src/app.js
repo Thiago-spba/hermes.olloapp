@@ -13,6 +13,7 @@ import transcribeRoutes from './routes/transcribe.js'
 import db, { initDatabase, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
 import { checkWhisperHealth } from './services/whisper.js'
+import { diagnosticoQuebraGalho } from './services/quebraGalho.js'
 import { extractPdfText, chunkText } from './services/pdfService.js'
 import auth from './middleware/auth.js'
 import multer from 'multer'
@@ -70,6 +71,12 @@ app.post('/api/titulo', auth, async (req, res) => {
 })
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
+
+// Diagnostico seguro do Quebra-Galho (logado): so nomes de variaveis e
+// sim/nao de configuracao. Nunca devolve valor de chave.
+app.get('/api/diagnostico/quebra-galho', auth, (req, res) => {
+  res.json(diagnosticoQuebraGalho())
+})
 
 app.get('/api/knowledge/:id/content', auth, (req, res) => {
   try {

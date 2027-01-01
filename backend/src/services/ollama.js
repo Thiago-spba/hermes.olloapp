@@ -131,7 +131,7 @@ export const MARCADOR_ESCOLHER_IA = "⟦ESCOLHER_IA⟧";
 // Rotulo "via <modelo>" (so Quebra-Galho): mostra qual modelo respondeu de verdade
 export const VIA_RE = /\n*⟦VIA:[^⟧]*⟧/g;
 
-const DEFAULT_MODEL = "thiago-doutor";
+const DEFAULT_MODEL = "thiago-jr"; // padrao gratuito: nunca abrir/cair em pago
 
 const BASE_PROMPT = `Voce e o HERMES — um agente de inteligencia artificial de elite, criado para ser o assistente pessoal definitivo do Thiago.
 
@@ -670,7 +670,7 @@ export const chatStream = async function* (message, history = [], images = [], m
     typeof m?.content === "string" && (m.content.includes(MARCADOR_ESCOLHER_IA) || m.content.includes("⟦VIA:")) ? { ...m, content: m.content.split(MARCADOR_ESCOLHER_IA).join("").replace(VIA_RE, "").trim() } : m);
   const imageList = (Array.isArray(images) ? images : images ? [images] : []).slice(0, 5).filter(Boolean);
 
-  let selectedKey = modelKey === "auto" ? DEFAULT_MODEL : modelKey;
+  let selectedKey = MODELS[modelKey] ? modelKey : DEFAULT_MODEL;
   // Trava de custo: imagem nunca muda sozinha para uma IA paga.
   // Jr/Senior atuais sao so texto. Analiza e Quebra-Galho tentam visao
   // gratuita; Doutor/Especialista/Supremo leem imagem usando credito.

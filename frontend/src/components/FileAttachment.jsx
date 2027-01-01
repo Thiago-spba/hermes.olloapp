@@ -19,6 +19,15 @@ const ACCEPTED_TYPES = {
   "text/css": "💻",
   "application/json": "💻",
   "text/x-python": "💻",
+  "audio/wav": "🎙️",
+  "audio/wave": "🎙️",
+  "audio/webm": "🎙️",
+  "audio/mp4": "🎙️",
+  "audio/m4a": "🎙️",
+  "audio/mpeg": "🎙️",
+  "audio/mp3": "🎙️",
+  "audio/ogg": "🎙️",
+  "audio/flac": "🎙️",
 };
 
 const MAX_SIZE_MB = 200;
@@ -117,7 +126,7 @@ const FileAttachment = ({
         ref={inputRef}
         type="file"
         multiple
-        accept={Object.keys(ACCEPTED_TYPES).join(",")}
+        accept={[...Object.keys(ACCEPTED_TYPES), ".wav", ".webm", ".mp3", ".m4a", ".ogg", ".flac"].join(",")}
         onChange={handleFileChange}
         style={{ display: "none" }}
       />
@@ -205,7 +214,7 @@ const FileAttachment = ({
               Solte o arquivo aqui
             </p>
             <p style={{ fontSize: "13px", color: "#7aada0" }}>
-              Imagens, PDF, TXT, código fonte • Máx. 200MB
+              Imagens, áudio, PDF, TXT, código • Máx. 200MB
             </p>
           </div>
         </div>

@@ -4,6 +4,7 @@ import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 import { paraTextoLimpo } from "../utils/textoLimpo";
+import { textoDaMensagem } from "../utils/mensagemTexto";
 import { saveGrade } from "../services/api";
 
 // jsPDF e uma biblioteca pesada -- carregada sob demanda so quando o
@@ -202,9 +203,12 @@ const OPCOES_IMAGEM = [
 ];
 
 const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false, podeEscolher = false, onEscolherIA }) => {
-  const temEscolha = message.role === "assistant" && (message.content || "").includes(MARCADOR_ESCOLHER_IA);
-  const viaModelo = message.role === "assistant" ? ((message.content || "").match(VIA_RE) || [])[1] : null;
-  const textoPuro = (message.content || "").replace(new RegExp(VIA_RE.source, "g"), "");
+  // content antigo pode nao ser string (array/objeto): normaliza antes de
+  // includes/match/replace, senao a conversa retomada derruba a tela inteira.
+  const conteudoTexto = textoDaMensagem(message.content);
+  const temEscolha = message.role === "assistant" && conteudoTexto.includes(MARCADOR_ESCOLHER_IA);
+  const viaModelo = message.role === "assistant" ? (conteudoTexto.match(VIA_RE) || [])[1] : null;
+  const textoPuro = conteudoTexto.replace(new RegExp(VIA_RE.source, "g"), "");
   const conteudoVisivel = temEscolha ? textoPuro.split(MARCADOR_ESCOLHER_IA).join("").trimEnd() : textoPuro;
   const escolhaDeImagem = temEscolha && conteudoVisivel.includes("📷");
   const opcoesOutraIA = escolhaDeImagem ? OPCOES_IMAGEM : OPCOES_OUTRA_IA;
@@ -250,6 +254,9 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
   };
 
   useEffect(() => {
+    // Nem todo navegador/WebView tem speechSynthesis: sem a guarda, o erro
+    // aqui derruba o app inteiro (tela escura em branco depois do login).
+    if (!window.speechSynthesis) return;
     const interval = setInterval(() => {
       setSpeaking(window.speechSynthesis.speaking);
       setPaused(window.speechSynthesis.paused);
@@ -258,6 +265,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
   }, []);
 
   const handleSpeak = () => {
+    if (!window.speechSynthesis) return;
     if (speaking) {
       if (paused) window.speechSynthesis.resume();
       else window.speechSynthesis.pause();
@@ -275,7 +283,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
 
   const handleStop = (e) => {
     e.stopPropagation();
-    window.speechSynthesis.cancel();
+    window.speechSynthesis?.cancel();
   };
 
   return (
