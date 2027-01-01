@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { numeroSeguro } from "../utils/dadosAntigos";
 
 const Header = ({
   isConnected,
@@ -31,9 +32,9 @@ const Header = ({
   const [activeSection, setActiveSection] = useState(null);
   const [showStudyCard, setShowStudyCard] = useState(false); // ✅ ADICIONADO
   const [rate, setRate] = useState(() =>
-    parseFloat(localStorage.getItem("hermes-rate") || "1.1"),
+    numeroSeguro(localStorage.getItem("hermes-rate"), 1.1, 0.5, 2),
   );
-  const [fontSize, setFontSize] = useState(() => parseInt(localStorage.getItem("hermes-fontsize") || "15"));
+  const [fontSize, setFontSize] = useState(() => Math.round(numeroSeguro(localStorage.getItem("hermes-fontsize"), 15, 12, 22)));
   const wakeLockRef = useRef(null);
   const loadedRef = useRef(false);
 

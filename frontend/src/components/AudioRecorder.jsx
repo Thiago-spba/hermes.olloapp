@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { transcribeAudio } from "../services/api";
 
-const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, isDark, disabled }) => {
+const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, onError, isDark, disabled }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const mediaRecorderRef = useRef(null);
@@ -33,52 +33,50 @@ const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, 
     return m + ":" + sec;
   };
 
-  // Converte AudioBuffer para WAV (formato aceito pelo Groq Whisper)
+  // Converte para WAV mono 16 kHz: audio longo nao estoura o limite do
+  // endpoint como acontecia com 48 kHz estereo (~20 s). Mistura os canais
+  // e reamostra por interpolacao simples, suficiente para fala.
   const audioBufferToWav = (buffer) => {
-    const numChannels = buffer.numberOfChannels;
-    const sampleRate = buffer.sampleRate;
-    const format = 1; // PCM
-    const bitDepth = 16;
-    const bytesPerSample = bitDepth / 8;
-    const blockAlign = numChannels * bytesPerSample;
-    const byteRate = sampleRate * blockAlign;
-    const dataSize = buffer.length * blockAlign;
-    const bufferSize = 44 + dataSize;
-    const arrayBuffer = new ArrayBuffer(bufferSize);
+    const sampleRate = 16000;
+    const duracao = buffer.length / buffer.sampleRate;
+    const total = Math.max(1, Math.floor(duracao * sampleRate));
+    const mono = new Float32Array(total);
+    for (let i = 0; i < total; i++) {
+      const pos = (i / sampleRate) * buffer.sampleRate;
+      const idx = Math.min(buffer.length - 1, Math.floor(pos));
+      const frac = pos - idx;
+      let soma = 0;
+      for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+        const canal = buffer.getChannelData(ch);
+        const a = canal[idx] || 0;
+        const b = canal[Math.min(buffer.length - 1, idx + 1)] || a;
+        soma += a + (b - a) * frac;
+      }
+      mono[i] = soma / Math.max(1, buffer.numberOfChannels);
+    }
+    const dataSize = total * 2;
+    const arrayBuffer = new ArrayBuffer(44 + dataSize);
     const view = new DataView(arrayBuffer);
-
     const writeString = (offset, str) => {
-      for (let i = 0; i < str.length; i++)
-        view.setUint8(offset + i, str.charCodeAt(i));
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
     };
-
     writeString(0, "RIFF");
     view.setUint32(4, 36 + dataSize, true);
     writeString(8, "WAVE");
     writeString(12, "fmt ");
     view.setUint32(16, 16, true);
-    view.setUint16(20, format, true);
-    view.setUint16(22, numChannels, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
     view.setUint32(24, sampleRate, true);
-    view.setUint32(28, byteRate, true);
-    view.setUint16(32, blockAlign, true);
-    view.setUint16(34, bitDepth, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
     writeString(36, "data");
     view.setUint32(40, dataSize, true);
-
-    let offset = 44;
-    for (let i = 0; i < buffer.length; i++) {
-      for (let ch = 0; ch < numChannels; ch++) {
-        const sample = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
-        view.setInt16(
-          offset,
-          sample < 0 ? sample * 32768 : sample * 32767,
-          true,
-        );
-        offset += 2;
-      }
+    for (let i = 0; i < total; i++) {
+      const sample = Math.max(-1, Math.min(1, mono[i]));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
     }
-
     return arrayBuffer;
   };
 
@@ -199,6 +197,7 @@ const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, 
               }
             } catch (err) {
               console.error("Transcricao indisponivel; mantendo audio:", err);
+              onError?.("Não consegui transcrever agora. O áudio ficou anexado: você pode enviar assim ou tentar de novo.");
             } finally {
               onTranscribingChange?.(false);
             }
@@ -233,11 +232,10 @@ const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, 
         });
       }, 1000);
     } catch (error) {
-      alert(
-        error.name === "NotAllowedError"
-          ? "Permissao de microfone negada."
-          : "Erro: " + error.message,
-      );
+      const msg = error.name === "NotAllowedError"
+        ? "Permissão de microfone negada. Libere o microfone no navegador ou anexe um arquivo de áudio."
+        : "Não consegui gravar: " + error.message;
+      if (onError) onError(msg); else alert(msg);
     }
   };
 
