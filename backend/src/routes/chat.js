@@ -38,6 +38,7 @@ router.post("/", auth, validateChat, async (req, res) => {
     const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, aulaMode, ajudanteMode } = req.body
     const userId = req.user.id
     let finalMessage = message || ""
+    let messageForHistory = message || ""
 
     if (finalMessage.startsWith("/lembrar ")) {
       const fact = finalMessage.slice(9).trim()
@@ -61,35 +62,45 @@ router.post("/", auth, validateChat, async (req, res) => {
     if (audio) {
       try {
         const transcribed = await transcribeAudio(audio, audioMime || "audio/webm")
-        if (transcribed) finalMessage = `${finalMessage} ${transcribed}`.trim()
+        if (transcribed) {
+          finalMessage = `${finalMessage} ${transcribed}`.trim()
+          messageForHistory = finalMessage
+        }
       } catch (whisperError) {
         console.error("Whisper ERRO:", whisperError.message)
       }
     }
 
     const imageList = Array.isArray(images) ? images.slice(0, 5) : []
+    const ehQuebraGalho = modelKey === "thiago-quebra-galho"
+    // Privacidade do Quebra-Galho: ele recebe so a conversa digitada.
+    // Base, projeto e grade do ajudante nao acompanham a pergunta.
+    const usarBase = Boolean(useRAG) && !ehQuebraGalho
+    const contextoProjeto = ehQuebraGalho ? "" : projectContext
+    const usarAjudante = Boolean(ajudanteMode) && !ehQuebraGalho
+    const usarHumanizar = Boolean(humanize) && !ehQuebraGalho
 
     // Base de conhecimento SÓ quando o botão estiver ligado (useRAG).
     // Antes ela entrava em toda pergunta com 8 pedaços grandes, mesmo
     // desligada, e fazia o modelo gratuito recusar pelo tamanho.
-    if (!imageList.length && useRAG) {
+    if (!imageList.length && usarBase) {
       const query = finalMessage || "resuma"
       const { contexto } = await buscarNaBase(userId, query)
       if (contexto) finalMessage = `${query}\n\n${contexto}`
     }
 
-    if (projectContext && projectContext.trim()) {
-      finalMessage = `${finalMessage}\n\n<projeto_ativo>${projectContext}</projeto_ativo>`
+    if (contextoProjeto && contextoProjeto.trim()) {
+      finalMessage = `${finalMessage}\n\n<projeto_ativo>${contextoProjeto}</projeto_ativo>`
     }
 
-    if (ajudanteMode && !aulaMode) {
+    if (usarAjudante && !aulaMode) {
       finalMessage = `${finalMessage}\n\n${montarContextoAjudante(userId)}`
     }
 
-    const memory = getMemoryAsText(userId)
+    const memory = ehQuebraGalho ? null : getMemoryAsText(userId)
     const perfil = getPerfil(userId)
 
-    if (finalMessage) saveMessage(userId, "user", message || "[Audio enviado]")
+    if (finalMessage) saveMessage(userId, "user", messageForHistory || "[Audio enviado]")
 
     const sessionHistory = Array.isArray(frontendHistory)
       ? frontendHistory
@@ -112,7 +123,7 @@ router.post("/", auth, validateChat, async (req, res) => {
     // Marca (so em memoria, nunca salva) se esta e a primeira resposta da conversa
     const perfilDaVez = perfil ? { ...perfil, primeiraResposta: sessionHistory.length === 0 } : perfil
 
-    if (humanize && !aulaMode) {
+    if (usarHumanizar && !aulaMode) {
       // FASE 1: acumula resposta bruta do modelo primario (sem enviar ao frontend)
       for await (const token of chatStream(finalMessage, sessionHistory, imageList, modelKey || "auto", memory, studyMode || false, aulaMode || false, perfilDaVez)) {
         fullResponse += token
@@ -160,8 +171,9 @@ router.post("/", auth, validateChat, async (req, res) => {
 `)
     res.end()
 
-    // Extração de memória roda em background com a resposta final
-    if (message && responseToSave && !imageList.length) {
+    // Extracao de memoria roda em background, exceto no Quebra-Galho:
+    // conversa gratuita nao vira memoria salva nem passa por outra IA.
+    if (!ehQuebraGalho && message && responseToSave && !imageList.length) {
       extractMemoryFacts(message, responseToSave.replace(VIA_RE, "")).then(facts => {
         for (const fact of facts) {
           if (fact.key && fact.value) {

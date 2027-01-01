@@ -161,7 +161,7 @@ export const checkHealth = async () => {
 
 export const MODELS = {
   "thiago-analiza":      { name: "🔎 Thiago Analiza",      provider: "cohere",    free: true },
-  "thiago-jr":           { name: "⚙️ Thiago Jr",           provider: "mistral",   free: true },
+  "thiago-jr":           { name: "⚙️ Thiago Jr",           provider: "groq",      free: true },
   "thiago-senior":       { name: "🧠 Thiago Sênior",       provider: "groq",      free: true },
   "thiago-doutor":       { name: "🎓 Thiago Doutor",       provider: "anthropic", free: false },
   "thiago-especialista": { name: "🔬 Thiago Especialista", provider: "anthropic", free: false },
@@ -259,4 +259,16 @@ export const gerarTituloResumo = async (pergunta, resposta) => {
   } catch {
     return null
   }
+}
+
+export const transcribeAudio = async (audio, audioMime = "audio/wav") => {
+  const headers = await authHeaders(true)
+  const response = await fetch(`${API_URL}/api/transcribe`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ audio, audioMime }),
+  })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  const data = await response.json()
+  return typeof data.text === "string" ? data.text.trim() : ""
 }
