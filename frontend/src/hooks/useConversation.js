@@ -89,6 +89,8 @@ const useConversation = (userId) => {
     const respostas = messages.filter(m => m.role === 'assistant' && m.content &&
       !/^Não há problema sem solução/.test(String(m.content).trim()))
     if (usuarios.length !== 1 || respostas.length < 1) return
+    // Quebra-Galho nao passa por outra IA nem para titulo-resumo.
+    if (respostas[0].modelKey === 'thiago-quebra-galho' || String(respostas[0].content).includes('⟦VIA:')) return
     // Modo Aula ja traz "TITULO: ..." na resposta; nao gasta chamada
     if (/^\s*T[ÍI]TULO:/i.test(String(respostas[0].content))) return
     tituloTentadoRef.current.add(id)

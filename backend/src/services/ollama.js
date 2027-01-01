@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { responderQuebraGalho } from "./quebraGalho.js";
 dotenv.config();
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
@@ -113,13 +114,16 @@ const isRefusalText = (text) => {
 };
 
 export const MODELS = {
-  "thiago-analiza":     { provider: "cohere",    id: "command-a-03-2025",       name: "🔎 Thiago Analiza",       free: true },
-  "thiago-jr":          { provider: "groq",      id: process.env.JR_MODEL || "openai/gpt-oss-20b", name: "⚙️ Thiago Jr",           free: true },
-  "thiago-senior":      { provider: "groq",      id: "openai/gpt-oss-120b", name: "🧠 Thiago Sênior",       free: true },
-  "thiago-doutor":      { provider: "anthropic", id: "claude-haiku-4-5-20251001",        name: "🎓 Thiago Doutor",       free: false },
-  "thiago-especialista":{ provider: "anthropic", id: "claude-sonnet-4-6",       name: "🔬 Thiago Especialista", free: false },
-  "thiago-supremo":     { provider: "anthropic", id: "claude-opus-4-8",         name: "👑 Thiago Supremo",      free: false },
-  "thiago-quebra-galho":{ provider: "livre",     id: "free",                    name: "🛠️ Quebra-Galho",        free: true },
+  // Analiza texto: command-a-03-2025 (so texto). Com imagem usa o modelo
+  // de visao da mesma Cohere, gratuito ate o limite da chave.
+  "thiago-analiza":     { provider: "cohere",    id: "command-a-03-2025",       visionId: process.env.COHERE_VISION_MODEL || "command-a-vision-07-2025", name: "🔎 Thiago Analiza",       free: true,  vision: true },
+  "thiago-jr":          { provider: "groq",      id: process.env.JR_MODEL || "openai/gpt-oss-20b", name: "⚙️ Thiago Jr",           free: true,  vision: false },
+  "thiago-senior":      { provider: "groq",      id: "openai/gpt-oss-120b", name: "🧠 Thiago Sênior",       free: true,  vision: false },
+  "thiago-doutor":      { provider: "anthropic", id: "claude-haiku-4-5-20251001",        name: "🎓 Thiago Doutor",       free: false, vision: true },
+  "thiago-especialista":{ provider: "anthropic", id: "claude-sonnet-4-6",       name: "🔬 Thiago Especialista", free: false, vision: true },
+  "thiago-supremo":     { provider: "anthropic", id: "claude-opus-4-8",         name: "👑 Thiago Supremo",      free: false, vision: true },
+  // Quebra-Galho so manda imagem para reserva gratuita declarada com visao.
+  "thiago-quebra-galho":{ provider: "livre",     id: "free",                    name: "🛠️ Quebra-Galho",        free: true,  vision: true },
 };
 
 // Marcador no fim da resposta: o site troca por botoes "quer tentar outra IA?"
@@ -541,7 +545,13 @@ const mistralStream = async function* (modelId, messages) {
 const cohereStream = async function* (modelId, messages, systemPrompt) {
   const cohereMessages = messages.filter(m => m.role !== "system").map(m => ({
     role: m.role,
-    content: typeof m.content === "string" ? m.content : (m.content?.[0]?.text || "")
+    content: typeof m.content === "string" ? m.content : (Array.isArray(m.content)
+      ? m.content.flatMap(c => {
+          if (c?.type === "image_url" && c?.image_url?.url) return [{ type: "image_url", image_url: { url: c.image_url.url } }];
+          if (c?.type === "text" && c.text) return [{ type: "text", text: c.text }];
+          return [];
+        })
+      : "")
   }));
 
   const response = await fetch(COHERE_URL, {
@@ -651,48 +661,6 @@ const anthropicStream = async function* (modelId, messages, systemPrompt) {
   }
 };
 
-// ============ FREELLMAPI (IAs gratuitas, so dentro do servidor) ============
-const FREELLM_URL = process.env.FREELLM_URL || "http://127.0.0.1:3101/v1/chat/completions";
-const FREELLM_MODEL = process.env.FREELLM_MODEL || "free";
-
-const freellmStream = async function* (messages, info = {}) {
-  const key = process.env.FREELLM_API_KEY;
-  if (!key) throw new Error("FreeLLMAPI sem chave configurada");
-  // Tempo maximo: 30 s para a resposta COMECAR (senao pergunta ao usuario) e 120 s no total
-  const ctrl = new AbortController();
-  let timer = setTimeout(() => ctrl.abort(), Number(process.env.FREELLM_START_MS) || 30000);
-  try {
-  const response = await fetch(FREELLM_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${key}` },
-    body: JSON.stringify({ model: FREELLM_MODEL, messages, stream: true }),
-    signal: ctrl.signal,
-  });
-  if (!response.ok) throw new Error(`FreeLLMAPI erro ${response.status}`);
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let resto = "";
-  let comecou = false;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (!comecou) { comecou = true; clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), 120000); }
-    if (done) break;
-    resto += decoder.decode(value, { stream: true });
-    const linhas = resto.split("\n");
-    resto = linhas.pop() || "";
-    for (const linha of linhas) {
-      if (!linha.startsWith("data: ") || linha.includes("[DONE]")) continue;
-      try {
-        const obj = JSON.parse(linha.slice(6));
-        if (obj.model && !info.modelo) info.modelo = String(obj.model).replace(/[^\w.:\/-]/g, "").slice(0, 60);
-        const token = obj.choices?.[0]?.delta?.content;
-        if (token) yield token;
-      } catch {}
-    }
-  }
-  } finally { clearTimeout(timer); }
-};
-
 // ============ MAIN ============
 export const chatStream = async function* (message, history = [], images = [], modelKey = "auto", memory = null, studyMode = false, aulaMode = false, perfil = null) {
   const ehLivre = modelKey === "thiago-quebra-galho";
@@ -703,10 +671,13 @@ export const chatStream = async function* (message, history = [], images = [], m
   const imageList = (Array.isArray(images) ? images : images ? [images] : []).slice(0, 5).filter(Boolean);
 
   let selectedKey = modelKey === "auto" ? DEFAULT_MODEL : modelKey;
-  if (imageList.length && (MODELS[selectedKey]?.provider === "groq" || MODELS[selectedKey]?.provider === "mistral" || MODELS[selectedKey]?.provider === "cohere" || MODELS[selectedKey]?.provider === "livre")) {
+  // Trava de custo: imagem nunca muda sozinha para uma IA paga.
+  // Jr/Senior atuais sao so texto. Analiza e Quebra-Galho tentam visao
+  // gratuita; Doutor/Especialista/Supremo leem imagem usando credito.
+  if (imageList.length && !MODELS[selectedKey]?.vision) {
     const oldName = MODELS[selectedKey]?.name || selectedKey;
-    selectedKey = "thiago-doutor";
-    yield `> 📷 *${oldName} não suporta imagens — redirecionando para 🎓 Thiago Doutor.*\n\n`;
+    yield `> 📷 *${oldName} não lê imagem nesta configuração e eu não vou trocar sozinho para uma IA paga. Para foto de circuito, eletrodo ou fusível, escolha Analiza ou Quebra-Galho grátis, ou Doutor pago se quiser confirmar o gasto.*\n\n${MARCADOR_ESCOLHER_IA}`;
+    return;
   }
 
   const model = MODELS[selectedKey] || MODELS[DEFAULT_MODEL];
@@ -773,25 +744,29 @@ export const chatStream = async function* (message, history = [], images = [], m
 
   // FALLBACK INTELIGENTE
   if (model.provider === "livre") {
-    // IA gratuita: se falhar, NAO troca sozinha; pergunta ao usuario para qual IA ir
-    const textoSimples = messages.map(m => ({ ...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "") }));
-    let buffer = "";
-    let falhou = false;
+    // Reservas gratuitas em rodizio. A resposta so aparece depois de uma
+    // reserva concluir; falha/recusa tenta a proxima e depois historico menor.
     try {
-      const info = {};
-      for await (const token of freellmStream(textoSimples, info)) { buffer += token; yield token; }
-      falhou = buffer.trim() === "" || isRefusalText(buffer);
-      if (!falhou && info.modelo) yield `\n\n⟦VIA:${info.modelo}⟧`;
+      const resultado = await responderQuebraGalho(messages, { recusou: isRefusalText });
+      yield resultado.texto;
+      if (resultado.modelo) yield `\n\n⟦VIA:${resultado.provedor}/${resultado.modelo}⟧`;
     } catch (err) {
-      console.error("[FREELLM ERROR]", err.message || err);
-      falhou = true;
+      console.error("[QUEBRA-GALHO ERROR]", err.message || err);
+      if (imageList.length) {
+        yield `> 📷 *Não consegui ler esta imagem nas reservas gratuitas configuradas e não vou trocar sozinho para uma IA paga. Você pode tentar o Analiza grátis ou confirmar o Doutor pago.*\n\n${MARCADOR_ESCOLHER_IA}`;
+      } else {
+        yield `\n\n${MARCADOR_ESCOLHER_IA}`;
+      }
     }
-    if (falhou) yield `\n\n${MARCADOR_ESCOLHER_IA}`;
   } else if (model.provider === "anthropic") {
     try {
       yield* anthropicStream(model.id, messages, systemPrompt);
     } catch (err) {
       console.error("[ANTHROPIC ERROR]", err.message || err);
+      if (imageList.length) {
+        yield `> 📷 *A IA paga de imagem falhou e eu não vou responder sem ver a foto nem trocar sozinho para outra paga. Tente Analiza/Quebra-Galho grátis ou escolha outra IA.*\n\n${MARCADOR_ESCOLHER_IA}`;
+        return;
+      }
       yield `_(Thiago Doutor indisponivel — usando Thiago Jr como fallback)_\n\n`;
       yield* groqStream(MODELS["thiago-jr"].id, aTexto(messages));
     }
@@ -818,9 +793,15 @@ export const chatStream = async function* (message, history = [], images = [], m
     let buffer = "";
     let recusou = false;
     try {
-      for await (const token of cohereStream(model.id, messages, systemPrompt)) { buffer += token; yield token; }
+      const cohereModelId = imageList.length ? (model.visionId || model.id) : model.id;
+      for await (const token of cohereStream(cohereModelId, messages, systemPrompt)) { buffer += token; yield token; }
       recusou = isRefusalText(buffer);
     } catch (err) {
+      if (imageList.length) {
+        console.error("[COHERE VISION ERROR]", err.message || err);
+        yield `> 📷 *O Analiza não conseguiu ler esta imagem grátis agora e eu não vou trocar sozinho para uma IA paga. Tente o Quebra-Galho grátis ou confirme o Doutor pago.*\n\n${MARCADOR_ESCOLHER_IA}`;
+        return;
+      }
       if (err.message && (err.message.includes("429") || err.message.includes("422") || err.message.includes("rate") || err.message.includes("NO_VALID"))) {
         yield `\n\n> 🔄 *${model.name} atingiu o limite — continuando com ⚙️ Thiago Jr.*\n\n`;
         const safe = messages.map(m => ({...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "")}));
@@ -828,13 +809,17 @@ export const chatStream = async function* (message, history = [], images = [], m
         return;
       } else { throw err; }
     }
+    if (recusou && imageList.length) {
+      yield `\n\n> 📷 *O Analiza não leu esta imagem e eu não vou trocar sozinho para uma IA paga. Tente o Quebra-Galho grátis ou confirme o Doutor pago.*\n\n${MARCADOR_ESCOLHER_IA}`;
+      return;
+    }
     if (recusou) {
       yield `\n\n> 🔄 *${model.name} recusou o pedido — continuando com ⚙️ Thiago Jr.*\n\n`;
       const safe = messages.map(m => ({...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "")}));
       yield* groqStream(MODELS["thiago-jr"].id, safe);
     }
   } else {
-    const FALLBACK_QUEUE = ["thiago-analiza","thiago-jr","thiago-senior","thiago-doutor","thiago-especialista","thiago-supremo"];
+    const FALLBACK_QUEUE = ["thiago-analiza","thiago-jr","thiago-senior"]; // nunca cai em pago sozinho
     const MODEL_NAMES = {"thiago-analiza":"🔎 Thiago Analiza","thiago-jr":"⚙️ Thiago Jr","thiago-senior":"🧠 Thiago Sênior","thiago-doutor":"🎓 Thiago Doutor","thiago-especialista":"🔬 Thiago Especialista","thiago-supremo":"👑 Thiago Supremo"};
     const isRateError = (e) => e.message && (e.message.includes("413") || e.message.includes("429") || e.message.includes("rate") || e.message.includes("limit"));
     const toText = (msgs) => msgs.map(m => ({...m, content: typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter(c => c.type === "text").map(c => c.text).join(" ") || "[imagem]" : String(m.content || "")}));
@@ -859,17 +844,16 @@ export const chatStream = async function* (message, history = [], images = [], m
     if (!success) {
       const currentIndex = FALLBACK_QUEUE.indexOf(selectedKey);
       const hasImage = imageList.length > 0;
-      let nextIndex = hasImage ? FALLBACK_QUEUE.indexOf("thiago-doutor") : currentIndex + 1;
+      let nextIndex = hasImage ? -1 : currentIndex + 1;
       if (nextIndex < 0 || nextIndex >= FALLBACK_QUEUE.length) {
-        yield `\n\n> ⚠️ *Todos os modelos estão no limite. Tente em alguns minutos.*\n\n`;
+        yield `\n\n> ⚠️ *As IAs gratuitas estão no limite e eu não vou trocar sozinho para uma IA paga.*\n\n${MARCADOR_ESCOLHER_IA}`;
         return;
       }
       const nextKey = FALLBACK_QUEUE[nextIndex];
       const nextModel = MODELS[nextKey];
       yield `\n\n> 🔄 *${MODEL_NAMES[selectedKey] || model.name} não conseguiu responder — continuando com ${MODEL_NAMES[nextKey]}.*\n\n`;
       const safe = toText(reducedMessages);
-      if (nextModel.provider === "anthropic") { yield* anthropicStream(nextModel.id, hasImage ? messages : safe, systemPrompt); }
-      else if (nextModel.provider === "mistral") { yield* mistralStream(nextModel.id, safe); }
+      if (nextModel.provider === "mistral") { yield* mistralStream(nextModel.id, safe); }
       else if (nextModel.provider === "cohere") { yield* cohereStream(nextModel.id, safe, systemPrompt); }
       else { yield* groqStream(nextModel.id, safe); }
     }

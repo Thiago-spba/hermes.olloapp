@@ -3,14 +3,22 @@ dotenv.config()
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY
 
+export const audioExtensionForMime = (mimeType = '') => {
+  const mime = String(mimeType).toLowerCase()
+  if (mime.includes('wav') || mime.includes('wave')) return 'wav'
+  if (mime.includes('webm')) return 'webm'
+  if (mime.includes('mp4') || mime.includes('m4a')) return 'm4a'
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3'
+  if (mime.includes('ogg')) return 'ogg'
+  if (mime.includes('flac')) return 'flac'
+  return 'webm'
+}
+
 export const transcribeAudio = async (audioBase64, mimeType = 'audio/webm') => {
   try {
     const audioBuffer = Buffer.from(audioBase64, 'base64')
     const boundary = '----FormBoundary' + Math.random().toString(36).slice(2)
-    const ext = mimeType.includes('webm') ? 'webm' :
-                mimeType.includes('mp4') ? 'mp4' :
-                mimeType.includes('mp3') ? 'mp3' : 'webm'
-    const filename = `audio.${ext}`
+    const filename = `audio.${audioExtensionForMime(mimeType)}`
 
     const preamble = Buffer.from(
       `--${boundary}\r\n` +

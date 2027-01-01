@@ -9,6 +9,7 @@ import { initializeApp, cert } from 'firebase-admin/app'
 import corsMiddleware from './middleware/cors.js'
 import verifySupremoRoutes from './routes/verifySupremo.js'
 import chatRoutes from './routes/chat.js'
+import transcribeRoutes from './routes/transcribe.js'
 import db, { initDatabase, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
 import { checkWhisperHealth } from './services/whisper.js'
@@ -34,12 +35,14 @@ app.use(helmet(), corsMiddleware)
 // /api/chat aceita ate 5 imagens de 10mb cada (ver sanitize.js) + texto,
 // entao precisa de bem mais margem que o resto da API
 app.use('/api/chat', express.json({ limit: '60mb' }), express.urlencoded({ extended: true, limit: '60mb' }))
+app.use('/api/transcribe', express.json({ limit: '10mb' }), express.urlencoded({ extended: true, limit: '10mb' }))
 app.use('/api/knowledge', express.json({ limit: '25mb' }), express.urlencoded({ extended: true, limit: '25mb' }))
 app.use(express.json({ limit: '2mb' }))
 app.use(express.urlencoded({ extended: true, limit: '2mb' }))
 
 app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 100 }))
 app.use('/api/chat', rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }))
+app.use('/api/transcribe', rateLimit({ windowMs: 15 * 60 * 1000, max: 60 }))
 // Rota de senha supremo: limite bem mais apertado para dificultar forca bruta
 app.use('/api/auth/verify-supremo', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -50,6 +53,7 @@ app.use('/api/auth/verify-supremo', rateLimit({
 }))
 app.use('/api/auth', verifySupremoRoutes)
 app.use('/api/chat', chatRoutes)
+app.use('/api/transcribe', transcribeRoutes)
 
 // Titulo da conversa como resumo do assunto (uma chamada curta ao Jr,
 // gratuito, por conversa nova). Falha de qualquer tipo devolve titulo null
