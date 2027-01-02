@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {
   gerarAudioVoz, limparEstadoVoz, prepararTextoVoz, dividirTextoVoz,
   pcmParaWav, diagnosticoVozGemini, MODELO_TTS_PADRAO, VOZ_TTS_PADRAO,
+  CONCORRENCIA_PEDACOS_VOZ,
 } from "./geminiTts.js"
 
 const PCM = Buffer.alloc(4800, 7) // 0,1s de PCM 24kHz 16-bit mono
@@ -95,4 +96,76 @@ test("prepara símbolos e monta WAV válido", () => {
   const wav = pcmParaWav(PCM)
   assert.equal(wav.readUInt32LE(24), 24000)
   assert.equal(wav.readUInt32LE(40), PCM.length)
+})
+
+// Cinco frases de ~900 caracteres: cada uma vira um trecho próprio.
+const textoCincoTrechos = () =>
+  Array.from({ length: 5 }, (_, i) => `Trecho ${i} ${"palavra ".repeat(110)}fim.`).join(" ")
+const indiceDoPedido = (opcoes) => {
+  const corpo = JSON.parse(opcoes.body)
+  return Number(corpo.input[0].content[0].text.match(/Trecho (\d)/)[1])
+}
+const respostaAudioDoTrecho = (indice) => {
+  const pcm = Buffer.alloc(4800, indice + 1)
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({ steps: [{ type: "model_output", content: [{ type: "audio", data: pcm.toString("base64") }] }] }),
+  }
+}
+const ordemNoWav = (wav, total) =>
+  Array.from({ length: total }, (_, i) => wav[44 + i * 4800] - 1)
+
+test("trechos em paralelo com teto de 3, WAV na ordem do texto", async () => {
+  limparEstadoVoz()
+  assert.equal(CONCORRENCIA_PEDACOS_VOZ, 3)
+  assert.equal(dividirTextoVoz(textoCincoTrechos()).length, 5)
+  let ativas = 0
+  let maxAtivas = 0
+  const fetchImpl = async (url, opcoes) => {
+    const indice = indiceDoPedido(opcoes)
+    ativas += 1
+    maxAtivas = Math.max(maxAtivas, ativas)
+    // Trechos de trás terminam antes: a ordem do WAV não pode seguir o fim.
+    await new Promise((r) => setTimeout(r, (5 - indice) * 10))
+    ativas -= 1
+    return respostaAudioDoTrecho(indice)
+  }
+  const { wav } = await gerarAudioVoz(textoCincoTrechos(), { usuarioId: "u1", env: ENV, fetchImpl })
+  assert.equal(maxAtivas, 3)
+  assert.deepEqual(ordemNoWav(wav, 5), [0, 1, 2, 3, 4])
+})
+
+test("limite no paralelo refaz só os trechos que falharam, em série", async () => {
+  limparEstadoVoz()
+  let chamadas = 0
+  let ativas = 0
+  let maxAtivasNaSerie = 0
+  const fetchImpl = async (url, opcoes) => {
+    const indice = indiceDoPedido(opcoes)
+    chamadas += 1
+    const minhaChamada = chamadas
+    ativas += 1
+    if (minhaChamada > 5) maxAtivasNaSerie = Math.max(maxAtivasNaSerie, ativas)
+    await new Promise((r) => setTimeout(r, 5))
+    ativas -= 1
+    // Na primeira rodada paralela, dois trechos batem no limite do provedor.
+    if (minhaChamada <= 3 && indice !== 0) return { ok: false, status: 429, json: async () => ({}) }
+    return respostaAudioDoTrecho(indice)
+  }
+  const { wav } = await gerarAudioVoz(textoCincoTrechos(), { usuarioId: "u1", env: ENV, fetchImpl })
+  assert.equal(chamadas, 7) // 5 em paralelo + 2 refeitos em série
+  assert.equal(maxAtivasNaSerie, 1)
+  assert.deepEqual(ordemNoWav(wav, 5), [0, 1, 2, 3, 4])
+})
+
+test("limite também na série sobe erro LIMITE sem loop", async () => {
+  limparEstadoVoz()
+  let chamadas = 0
+  const fetchImpl = async () => { chamadas += 1; return { ok: false, status: 429, json: async () => ({}) } }
+  await assert.rejects(
+    gerarAudioVoz(textoCincoTrechos(), { usuarioId: "u1", env: ENV, fetchImpl }),
+    (e) => e.code === "LIMITE" && e.status === 429,
+  )
+  assert.equal(chamadas, 6) // 5 em paralelo + 1 tentativa em série
 })
