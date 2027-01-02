@@ -6,15 +6,29 @@ Resolvidos pelo Thiago. Nenhuma senha é pedida, lida ou registrada aqui.
 ## Item 10 — OpenRouter direto no Quebra-Galho
 A rota já existe no código e só acorda quando a chave está no servidor:
 
-- Variável no `backend/.env` do servidor: `OPENROUTER_API_KEY` (valor só lá).
+- Caminho pelo celular: GitHub do repositório → **Settings → Secrets and
+  variables → Actions → New repository secret**. Nome exato:
+  `OPENROUTER_API_KEY`. Cole o valor somente nessa tela secreta do GitHub.
+  Nunca cole no chat, em foto, no código ou em commit.
+- Na publicação aprovada do servidor, o workflow lê
+  `secrets.OPENROUTER_API_KEY`, envia o valor por SSH cifrado na entrada
+  padrão (stdin) e `backend/scripts/atualizar-openrouter-env.sh` atualiza
+  somente essa variável em `backend/.env`, preservando as outras, com
+  permissão `600`, sem imprimir o valor no log. Repetir a publicação com a
+  mesma chave não duplica a linha.
+- Se o segredo estiver vazio/ausente, a publicação mantém o `.env` atual e
+  apenas avisa pelo nome da variável.
 - Modelo padrão `openrouter/free`; o código recusa qualquer modelo que não
   seja `openrouter/free` ou terminado em `:free`, então não cai em pago.
 - Ordem das reservas gratuitas: FreeLLMAPI Vision → OpenRouter direto →
   Cloudflare → Google Flash-Lite, girando o ponto de partida.
 - Diagnóstico logado mostra só nome da variável e Sim/Não, nunca a chave.
 - No painel da OpenRouter, crie a chave com nome `Hermes` e limite baixo
-  (ex.: US$ 1). A chave aparece uma vez: copie direto para o servidor ou
-  para o gerenciador de senhas. Nunca cole no chat, no GitHub ou em foto.
+  (ex.: US$ 1). A chave aparece uma vez: copie direto para o GitHub Secrets
+  ou para o gerenciador de senhas.
+- Rotação: crie outra chave na OpenRouter, substitua o valor no GitHub
+  Secrets e publique o servidor novamente; depois apague a chave antiga na
+  OpenRouter.
 
 ## Item 11 — Criptografia do que fica guardado
 - Campos sensíveis do SQLite do servidor (mensagens do servidor, memória,
