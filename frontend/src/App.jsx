@@ -9,6 +9,7 @@ import PinSetup from "./components/PinSetup";
 import ConversationList from "./components/ConversationList";
 import ModelSelector from "./components/ModelSelector";
 import PrivacyCard from "./components/PrivacyCard";
+import { modoHumanizarValido } from "./utils/humanizar";
 import ProjectsModal from "./components/ProjectsModal";
 import KnowledgePanel from "./components/KnowledgePanel";
 import NotebookPanel from "./components/NotebookPanel";
@@ -204,13 +205,16 @@ const App = () => {
   }, [docMode]);
   const toggleDocMode = () => setDocMode((prev) => !prev);
 
-  const [humanize, setHumanize] = useState(() => {
-    return localStorage.getItem("hermes-humanize") === "1";
-  });
+  const [humanizeMode, setHumanizeMode] = useState(() =>
+    modoHumanizarValido(
+      localStorage.getItem("hermes-humanize-mode"),
+      localStorage.getItem("hermes-humanize")
+    )
+  );
   useEffect(() => {
-    localStorage.setItem("hermes-humanize", humanize ? "1" : "0");
-  }, [humanize]);
-  const toggleHumanize = () => setHumanize((prev) => !prev);
+    localStorage.setItem("hermes-humanize-mode", humanizeMode);
+    localStorage.setItem("hermes-humanize", humanizeMode === "off" ? "0" : "1");
+  }, [humanizeMode]);
 
   const [docTitle, setDocTitle] = useState(() => {
     return localStorage.getItem("hermes-doc-title") || "";
@@ -242,7 +246,7 @@ const App = () => {
     changeModel,
     activeProject,
     setActiveProject,
-  } = useChat(studyMode, humanize, aulaMode, ajudanteMode);
+  } = useChat(studyMode, humanizeMode, aulaMode, ajudanteMode);
   const showWelcomeScreen =
     !isLoading && messages.filter((m) => m.role === "user").length === 0;
 
@@ -518,6 +522,7 @@ const App = () => {
       {trocaPendente && (
         <PrivacyCard
           modelKey={trocaPendente.key}
+          humanizeMode={humanizeMode}
           isDark={isDark}
           onConfirm={confirmarTrocaIA}
           onCancel={() => setTrocaPendente(null)}
@@ -544,8 +549,8 @@ const App = () => {
           onPerfilClick={() => setShowPerfil(true)}
           docMode={docMode}
           onToggleDocMode={toggleDocMode}
-          humanize={humanize}
-          onToggleHumanize={toggleHumanize}
+          humanizeMode={humanizeMode}
+          onChangeHumanizeMode={setHumanizeMode}
         />
       </div>
       {activeProject && (

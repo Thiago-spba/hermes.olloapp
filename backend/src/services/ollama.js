@@ -23,62 +23,114 @@ REGRAS DE EXECUÇÃO: Reconstrução Sintática: Altere a ordem das orações e 
  * @param {string} rawText - Resposta bruta do modelo primário
  * @yields {string} tokens normalizados
  */
-// Provedores tentados, em ordem, para humanizar o texto (mesmo prompt e
-// temperatura em todos -- so muda quem processa). Ambos gratuitos, sem
-// custo extra. Se o primeiro falhar antes de escrever qualquer coisa,
-// tenta o proximo.
-const NORMALIZE_STYLE_ATTEMPTS = [
-  { provider: "groq", url: GROQ_URL, apiKey: GROQ_API_KEY, model: "openai/gpt-oss-120b" },
-  { provider: "mistral", url: MISTRAL_URL, apiKey: MISTRAL_API_KEY, model: "mistral-small-latest" },
-];
+// Humanizar tem dois modos escolhidos pelo usuario:
+// - "free": Groq e depois Mistral gratuitos (comportamento antigo).
+// - "same": reescreve no MESMO provedor/modelo que respondeu. Se a IA e
+//   paga, usa credito dela; nunca cai para uma gratuita em silencio.
+// Em qualquer falha antes de escrever, devolve o texto original.
+export const tentativasHumanizar = (mode = "free", modelKey = "thiago-jr") => {
+  if (mode === "same") {
+    const modelo = MODELS[modelKey];
+    if (!modelo || modelo.provider === "livre") return [];
+    if (modelo.provider === "anthropic") {
+      return [{ provider: "anthropic", format: "anthropic", url: ANTHROPIC_URL, apiKey: ANTHROPIC_API_KEY, model: modelo.id }];
+    }
+    if (modelo.provider === "cohere") {
+      return [{ provider: "cohere", format: "cohere", url: COHERE_URL, apiKey: COHERE_API_KEY, model: modelo.id }];
+    }
+    if (modelo.provider === "groq") {
+      return [{ provider: "groq", format: "openai", url: GROQ_URL, apiKey: GROQ_API_KEY, model: modelo.id }];
+    }
+    return [];
+  }
+  return [
+    { provider: "groq", format: "openai", url: GROQ_URL, apiKey: GROQ_API_KEY, model: "openai/gpt-oss-120b" },
+    { provider: "mistral", format: "openai", url: MISTRAL_URL, apiKey: MISTRAL_API_KEY, model: "mistral-small-latest" },
+  ];
+};
 
-export const normalizeStyle = async function* (rawText) {
-  // LOG ESPIÃO: Imprime o texto original (com marca d'água) no terminal do backend
+const pedidoHumanizar = (attempt, rawText) => {
+  if (attempt.format === "anthropic") {
+    return {
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": attempt.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: {
+        model: attempt.model,
+        system: DOCUMENT_WASH_PROMPT,
+        messages: [{ role: "user", content: rawText }],
+        stream: true,
+        max_tokens: 8192,
+      },
+    };
+  }
+  return {
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${attempt.apiKey}`,
+    },
+    body: {
+      model: attempt.model,
+      messages: [
+        { role: "system", content: DOCUMENT_WASH_PROMPT },
+        { role: "user", content: rawText },
+      ],
+      stream: true,
+      temperature: 0.85,
+    },
+  };
+};
 
+const tokenHumanizar = (format, json) => {
+  if (format === "anthropic") {
+    return json.type === "content_block_delta" ? json.delta?.text : null;
+  }
+  if (format === "cohere") {
+    return json.type === "content-delta" ? json.delta?.message?.content?.text : null;
+  }
+  return json.choices?.[0]?.delta?.content;
+};
+
+export const normalizeStyle = async function* (rawText, { mode = "free", modelKey = "thiago-jr" } = {}) {
   if (!rawText || rawText.trim().length < 50) {
     yield rawText;
     return;
   }
 
-  for (const attempt of NORMALIZE_STYLE_ATTEMPTS) {
+  for (const attempt of tentativasHumanizar(mode, modelKey)) {
     let jaEscreveu = false;
     try {
+      const pedido = pedidoHumanizar(attempt, rawText);
       const response = await fetch(attempt.url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${attempt.apiKey}`
-        },
-        body: JSON.stringify({
-          model: attempt.model,
-          messages: [
-            { role: "system", content: DOCUMENT_WASH_PROMPT },
-            { role: "user",   content: rawText }
-          ],
-          stream: true,
-          temperature: 0.85
-          // Trava artificial de max_tokens removida para permitir máxima geração
-        }),
-        signal: AbortSignal.timeout(120000)
+        headers: pedido.headers,
+        body: JSON.stringify(pedido.body),
+        signal: AbortSignal.timeout(120000),
       });
 
       if (!response.ok) {
-        console.warn(`[normalizeStyle] ${attempt.provider} retornou ${response.status}. Tentando proximo provedor.`);
+        console.warn(`[normalizeStyle] ${attempt.provider} retornou ${response.status}.`);
         continue;
       }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-
+      let buffer = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n").filter(l => l.startsWith("data: ") && l !== "data: [DONE]");
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
         for (const line of lines) {
+          const clean = line.trim();
+          if (!clean.startsWith("data:")) continue;
+          const data = clean.slice(5).trim();
+          if (!data || data === "[DONE]") continue;
           try {
-            const json = JSON.parse(line.replace("data: ", ""));
-            const token = json.choices?.[0]?.delta?.content;
+            const token = tokenHumanizar(attempt.format, JSON.parse(data));
             if (token) {
               jaEscreveu = true;
               yield token;
@@ -87,12 +139,10 @@ export const normalizeStyle = async function* (rawText) {
         }
       }
 
-      if (jaEscreveu) return; // sucesso -- texto humanizado entregue por completo
-      console.warn(`[normalizeStyle] ${attempt.provider} nao retornou nenhum texto. Tentando proximo provedor.`);
+      if (jaEscreveu) return;
+      console.warn(`[normalizeStyle] ${attempt.provider} nao retornou nenhum texto.`);
     } catch (error) {
       if (jaEscreveu) {
-        // Ja tinha comecado a entregar texto humanizado -- trocar de provedor
-        // agora duplicaria o conteudo. Aceita o resultado parcial e para aqui.
         console.error(`[normalizeStyle ERROR - ${attempt.provider}, apos iniciar o texto]:`, error.message);
         return;
       }
@@ -100,7 +150,7 @@ export const normalizeStyle = async function* (rawText) {
     }
   }
 
-  // Nenhum provedor conseguiu humanizar -- devolve o texto original (nunca quebra a resposta)
+  // Nenhum provedor permitido conseguiu humanizar: texto original.
   yield rawText;
 };
 

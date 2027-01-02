@@ -27,7 +27,7 @@ const authHeaders = async (json = false) => {
   return headers
 }
 
-export const sendMessage = async (message, history = [], images = [], onToken = null, audio = null, audioMime = null, modelKey = "auto", studyMode = false, useRAG = false, projectContext = "", humanize = false, aulaMode = false, ajudanteMode = false) => {
+export const sendMessage = async (message, history = [], images = [], onToken = null, audio = null, audioMime = null, modelKey = "auto", studyMode = false, useRAG = false, projectContext = "", humanizeMode = "off", aulaMode = false, ajudanteMode = false) => {
   const headers = await authHeaders(true)
   const response = await fetch(`${API_URL}/api/chat`, {
     method: "POST",
@@ -41,7 +41,8 @@ export const sendMessage = async (message, history = [], images = [], onToken = 
       modelKey,
       studyMode: studyMode || false,
       useRAG: useRAG || false,
-      humanize: humanize || false,
+      humanize: humanizeMode !== "off",
+      humanizeMode,
       aulaMode: aulaMode || false,
       ajudanteMode: ajudanteMode || false,
       ...(projectContext && { projectContext }),

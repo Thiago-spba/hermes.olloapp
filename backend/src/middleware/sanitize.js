@@ -57,6 +57,11 @@ export const validateChat = [
     .isBoolean()
     .withMessage('Humanizar deve ser booleano.'),
 
+  body('humanizeMode')
+    .optional()
+    .isIn(['off', 'free', 'same'])
+    .withMessage('Modo Humanizar invalido.'),
+
   body('aulaMode')
     .optional()
     .isBoolean()
