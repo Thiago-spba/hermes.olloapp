@@ -1,23 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dividirParaFala, escolherVozPtBr, falarTexto, mensagemErroVoz } from "./voz.js";
+import { dividirParaFala, escolherVozPtBr, falarTexto, mensagemErroVoz, prepararParaFala, VELOCIDADE_FALA, TOM_FALA } from "./voz.js";
 
 test("divide texto longo em pedaços curtos sem perder conteúdo", () => {
   const texto = Array.from({ length: 30 }, (_, i) => `Frase número ${i} sobre a aula de matemática.`).join(" ");
   const pedacos = dividirParaFala(texto);
   assert.ok(pedacos.length > 3);
-  assert.ok(pedacos.every((p) => p.length <= 180));
+  assert.ok(pedacos.every((p) => p.length <= 140));
   assert.match(pedacos.join(" "), /Frase número 29/);
   assert.deepEqual(dividirParaFala("   "), []);
 });
 
-test("escolhe só pt-BR local, nunca pt-PT", () => {
+test("escolhe pt-BR mais natural (Google), nunca pt-PT", () => {
   const portugal = { name: "Português de Portugal", lang: "pt-PT", localService: true };
-  const rede = { name: "Google português", lang: "pt-BR", localService: false };
+  const rede = { name: "Google português do Brasil", lang: "pt-BR", localService: false };
   const local = { name: "Voz do aparelho", lang: "pt_BR", localService: true };
-  assert.equal(escolherVozPtBr([portugal, rede, local]), local);
+  assert.equal(escolherVozPtBr([portugal, local, rede]), rede);
+  assert.equal(escolherVozPtBr([portugal, local]), local);
   assert.equal(escolherVozPtBr([portugal]), null);
   assert.equal(escolherVozPtBr([]), null);
+});
+
+test("prepara símbolos para a voz ler como palavras", () => {
+  assert.equal(prepararParaFala("Custa R$ 20, 50% de 2 × 3 = 6"), "Custa reais 20, 50 por cento de 2 vezes 3 igual a 6");
+  assert.deepEqual(dividirParaFala("Primeira frase. Segunda frase!"), ["Primeira frase.", "Segunda frase!"]);
 });
 
 class UtteranceFake { constructor(texto) { this.texto = texto; } }
@@ -29,7 +35,7 @@ test("fala em fila de pedaços com voz pt-BR", () => {
   const r = falarTexto("Olá, Thiago. ".repeat(30), { synth, Utterance: UtteranceFake });
   assert.equal(r.ok, true);
   assert.ok(faladas.length > 1);
-  assert.ok(faladas.every((u) => u.voice === vozLocal && u.lang === "pt-BR"));
+  assert.ok(faladas.every((u) => u.voice === vozLocal && u.lang === "pt-BR" && u.rate === VELOCIDADE_FALA && u.pitch === TOM_FALA));
 });
 
 test("após cancelar espera antes de falar (Chrome Android)", () => {

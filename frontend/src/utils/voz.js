@@ -1,42 +1,72 @@
 // Botão Ouvir de cada resposta: lê o texto do Hermes em pt-BR usando a
 // voz do aparelho. Sem menu de voz: a voz pt-BR é escolhida aqui, na hora
-// do toque, preferindo voz local (não depende de internet). No Android/PWA
+// do toque, preferindo a voz natural do Google quando o aparelho oferece
+// (a voz local genérica costuma soar robotizada e arrastada). Frases vão
+// separadas, com pontuação, para a voz respirar entre elas. No Android/PWA
 // fala longa numa utterance só para ou nem começa, e cancel()+speak() no
 // mesmo instante engole a fala: por isso pedaços curtos e pequena espera
 // após cancelar. Erro volta para a tela avisar, nunca falha em silêncio.
 
-export const MAX_PEDACO_FALA = 180;
+export const MAX_PEDACO_FALA = 140;
+export const VELOCIDADE_FALA = 1.04;
+export const TOM_FALA = 1;
+
+// Símbolos e marcas que a voz leria de forma estranha viram palavras.
+export function prepararParaFala(texto) {
+  return String(texto || "")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/R\$\s*/g, "reais ")
+    .replace(/(\d)\s*%/g, "$1 por cento")
+    .replace(/\s*[→⇒]\s*/g, ", para ")
+    .replace(/\s*[·×]\s*/g, " vezes ")
+    .replace(/\s*÷\s*/g, " dividido por ")
+    .replace(/\s*=\s*/g, " igual a ")
+    .replace(/\s*\+\s*/g, " mais ")
+    .replace(/[|_#*`~^<>[\]{}]/g, " ")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export function dividirParaFala(texto, max = MAX_PEDACO_FALA) {
-  const limpo = String(texto || "").replace(/\s+/g, " ").trim();
+  const limpo = prepararParaFala(texto);
   if (!limpo) return [];
   const frases = limpo.match(/[^.!?…]+[.!?…]+["”)]?\s*|[^.!?…]+$/g) || [limpo];
   const pedacos = [];
-  let atual = "";
-  const empurrar = () => { if (atual.trim()) pedacos.push(atual.trim()); atual = ""; };
   for (const fraseBruta of frases) {
     let frase = fraseBruta.trim();
+    // Uma frase por pedaço: juntar frases achata a entonação e arrasta.
     while (frase.length > max) {
-      const corte = Math.max(frase.lastIndexOf(", ", max), frase.lastIndexOf(" ", max));
+      const corte = Math.max(frase.lastIndexOf(", ", max), frase.lastIndexOf("; ", max), frase.lastIndexOf(" ", max));
       const fim = corte > 40 ? corte + 1 : max;
-      if (atual) empurrar();
-      pedacos.push(frase.slice(0, fim).trim());
+      const parte = frase.slice(0, fim).trim();
+      pedacos.push(/[.!?…:,;]$/.test(parte) ? parte : `${parte},`);
       frase = frase.slice(fim).trim();
     }
-    if (!frase) continue;
-    if (atual && (atual + " " + frase).length > max) empurrar();
-    atual = atual ? `${atual} ${frase}` : frase;
+    if (frase) pedacos.push(/[.!?…]$/.test(frase) ? frase : `${frase}.`);
   }
-  empurrar();
   return pedacos;
 }
 
 const ehPtBr = (v) => /^pt[-_]BR(?:$|[-_])/i.test(v?.lang || "");
 
-// Só pt-BR, nunca pt-PT nem outra língua; local antes de voz de rede.
+// Só pt-BR, nunca pt-PT nem outra língua. Entre as pt-BR, a mais natural:
+// voz do Google/rede e nomes "natural/neural" antes da local genérica,
+// que é a que soa robotizada; voz local continua como reserva.
 export function escolherVozPtBr(vozes = []) {
   const lista = Array.isArray(vozes) ? vozes.filter((v) => v && ehPtBr(v)) : [];
-  return lista.find((v) => v.localService) || lista[0] || null;
+  if (!lista.length) return null;
+  const pontos = (v) => {
+    const nome = String(v.name || "").toLowerCase();
+    let p = 0;
+    if (nome.includes("google")) p += 50;
+    if (/natural|neural|premium|enhanced|wavenet/.test(nome)) p += 40;
+    if (!v.localService) p += 10;
+    if (v.default) p += 5;
+    if (/espeak|compact|robot/.test(nome)) p -= 60;
+    return p;
+  };
+  return [...lista].sort((a, b) => pontos(b) - pontos(a))[0];
 }
 
 export function mensagemErroVoz(codigo) {
@@ -64,7 +94,7 @@ const utterancePadrao = () => (typeof SpeechSynthesisUtterance !== "undefined" ?
 export function falarTexto(texto, {
   synth = synthPadrao(),
   Utterance = utterancePadrao(),
-  velocidade = 1,
+  velocidade = VELOCIDADE_FALA,
   onInicio,
   onFim,
   onErro,
@@ -97,6 +127,8 @@ export function falarTexto(texto, {
         u.voice = voz;
         u.lang = "pt-BR";
         u.rate = velocidade;
+        u.pitch = TOM_FALA;
+        u.volume = 1;
         u.onstart = () => onInicio?.();
         u.onend = () => { restantes -= 1; if (restantes <= 0 && !falhou) onFim?.(); };
         u.onerror = (e) => {
