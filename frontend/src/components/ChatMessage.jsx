@@ -1,12 +1,12 @@
-import { memo, useState, useEffect, createContext, useContext } from "react";
+import { memo, useState, useEffect, useRef, createContext, useContext } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 import { paraTextoLimpo } from "../utils/textoLimpo";
 import { textoDaMensagem } from "../utils/mensagemTexto";
-import { saveGrade } from "../services/api";
-import { falarTexto, pararFala, mensagemErroVoz } from "../utils/voz";
+import { saveGrade, gerarAudioVoz } from "../services/api";
+import { prepararParaFala, tocarAudioServidor, mensagemErroVoz } from "../utils/voz";
 import { avisarHermes } from "../utils/avisos";
 
 // jsPDF e uma biblioteca pesada -- carregada sob demanda so quando o
@@ -220,6 +220,9 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
   const isThinking = message.role === "thinking";
   const [speaking, setSpeaking] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [gerandoVoz, setGerandoVoz] = useState(false);
+  const audioVozRef = useRef(null);
+  const abortVozRef = useRef(null);
   const [copiedMsg, setCopiedMsg] = useState(false);
   // Ajudante: guarda esta resposta (a grade organizada pela IA) como a grade do usuario
   const [gradeEstado, setGradeEstado] = useState("");
@@ -255,39 +258,57 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
     setTimeout(() => setCopiedMsg(false), 2000);
   };
 
-  useEffect(() => {
-    if (!window.speechSynthesis) return undefined;
-    const interval = setInterval(() => {
-      setSpeaking(window.speechSynthesis.speaking);
-      setPaused(window.speechSynthesis.paused);
-    }, 200);
-    return () => clearInterval(interval);
+  // Saiu da tela: cancela geração e para o áudio desta mensagem.
+  useEffect(() => () => {
+    abortVozRef.current?.abort();
+    audioVozRef.current?.parar();
   }, []);
 
-  // Ouvir: lê esta resposta em pt-BR (voz escolhida na hora, sem menu).
-  const handleSpeak = () => {
+  // Ouvir: áudio gerado no servidor (Gemini TTS pt-BR natural), sem voz
+  // do aparelho. Erro avisa o motivo; nunca troca de voz em silêncio.
+  const handleSpeak = async () => {
+    if (gerandoVoz) return;
     if (speaking) {
-      if (paused) window.speechSynthesis?.resume();
-      else window.speechSynthesis?.pause();
+      if (paused) audioVozRef.current?.continuar();
+      else audioVozRef.current?.pausar();
       return;
     }
-    const r = falarTexto(paraTextoLimpo(textoPuro), {
-      onInicio: () => setSpeaking(true),
-      onFim: () => { setSpeaking(false); setPaused(false); },
-      onErro: (codigo) => {
-        setSpeaking(false); setPaused(false);
-        avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz(codigo) });
-      },
-    });
-    if (!r.ok && r.erro === "sem-suporte") {
-      avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz("sem-suporte") });
+    const texto = prepararParaFala(paraTextoLimpo(textoPuro));
+    if (!texto) {
+      avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz("SEM_TEXTO") });
+      return;
+    }
+    setGerandoVoz(true);
+    const controleAbort = new AbortController();
+    abortVozRef.current = controleAbort;
+    try {
+      const blob = await gerarAudioVoz(texto, controleAbort.signal);
+      audioVozRef.current = tocarAudioServidor(blob, {
+        onEstado: (estado) => {
+          if (estado === "falando") { setSpeaking(true); setPaused(false); }
+          else if (estado === "pausado") { setSpeaking(true); setPaused(true); }
+          else { setSpeaking(false); setPaused(false); audioVozRef.current = null; }
+        },
+        onErro: (codigo) => {
+          setSpeaking(false); setPaused(false);
+          avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz(codigo) });
+        },
+      });
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        avisarHermes({ titulo: "Voz não saiu", texto: err?.message || mensagemErroVoz(err?.code) });
+      }
+    } finally {
+      setGerandoVoz(false);
+      if (abortVozRef.current === controleAbort) abortVozRef.current = null;
     }
   };
 
   const handleStop = (e) => {
     e.stopPropagation();
-    pararFala();
-    setSpeaking(false); setPaused(false);
+    abortVozRef.current?.abort();
+    audioVozRef.current?.parar();
+    setSpeaking(false); setPaused(false); setGerandoVoz(false);
   };
 
   return (
@@ -484,17 +505,17 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                       {gradeEstado === "salvando" ? "Salvando..." : gradeEstado === "salva" ? "Grade salva" : gradeEstado === "erro" ? "Erro ao salvar" : "📅 Salvar como minha grade"}
                     </button>
                   )}
-                  {!isUser && speaking && (
+                  {!isUser && (speaking || gerandoVoz) && (
                     <button onClick={handleStop} title="Parar a leitura" aria-label="Parar a leitura" style={{ ...styles.acaoChat, background: "transparent", borderColor: "#ff4455", color: "#ff4455" }}>⏹ Parar</button>
                   )}
                   {!isUser && (<>
                   <button
                     onClick={handleSpeak}
-                    title={speaking ? (paused ? "Retomar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
-                    aria-label={speaking ? (paused ? "Continuar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
+                    title={gerandoVoz ? "Gerando a voz no servidor" : speaking ? (paused ? "Retomar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
+                    aria-label={gerandoVoz ? "Gerando a voz" : speaking ? (paused ? "Continuar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
                     style={{ ...styles.acaoChat, background: speaking ? (isDark ? "#143d2e" : "#ccede5") : "transparent", borderColor: isDark ? "#00e5aa" : "#007a55", color: speaking ? (paused ? "#ffaa00" : "#00e5aa") : isDark ? "#00e5aa" : "#007a55" }}
                   >
-                    {speaking ? (paused ? "▶ Continuar" : "⏸ Pausar") : "🔊 Ouvir"}
+                    {gerandoVoz ? "⏳ Gerando voz..." : speaking ? (paused ? "▶ Continuar" : "⏸ Pausar") : "🔊 Ouvir"}
                   </button>
                   <button
                     onClick={() => handleExportPdf(message)}

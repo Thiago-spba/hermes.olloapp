@@ -14,6 +14,8 @@ import pushRoutes from './routes/push.js'
 import { iniciarPushAgenda, pushConfigurado } from './services/pushAgenda.js'
 import { garantirVapid } from './services/vapid.js'
 import transcribeRoutes from './routes/transcribe.js'
+import vozRoutes from './routes/voz.js'
+import { diagnosticoVozGemini } from './services/geminiTts.js'
 import { initDatabase, getKnowledgeContent, estadoSegurancaDados, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
 import { checkWhisperHealth } from './services/whisper.js'
@@ -48,6 +50,7 @@ app.use(express.urlencoded({ extended: true, limit: '2mb' }))
 app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 100 }))
 app.use('/api/chat', rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }))
 app.use('/api/transcribe', rateLimit({ windowMs: 15 * 60 * 1000, max: 60 }))
+app.use('/api/voz', rateLimit({ windowMs: 15 * 60 * 1000, max: 40 }))
 // Rota de senha supremo: limite bem mais apertado para dificultar forca bruta
 app.use('/api/auth/verify-supremo', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -61,6 +64,7 @@ app.use('/api/chat', chatRoutes)
 app.use('/api/agenda', agendaRoutes)
 app.use('/api/push', pushRoutes)
 app.use('/api/transcribe', transcribeRoutes)
+app.use('/api/voz', vozRoutes)
 
 // Titulo da conversa como resumo do assunto (uma chamada curta ao Jr,
 // gratuito, por conversa nova). Falha de qualquer tipo devolve titulo null
@@ -81,7 +85,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
 // Diagnostico seguro do Quebra-Galho (logado): so nomes de variaveis e
 // sim/nao de configuracao. Nunca devolve valor de chave.
 app.get('/api/diagnostico/quebra-galho', auth, (req, res) => {
-  res.json({ ...diagnosticoQuebraGalho(), segurancaDados: estadoSegurancaDados(), pushAgenda: { configurado: pushConfigurado(), variaveis: { HERMES_VAPID_PUBLIC_KEY: Boolean(process.env.HERMES_VAPID_PUBLIC_KEY), HERMES_VAPID_PRIVATE_KEY: Boolean(process.env.HERMES_VAPID_PRIVATE_KEY), HERMES_VAPID_SUBJECT: Boolean(process.env.HERMES_VAPID_SUBJECT) } } })
+  res.json({ ...diagnosticoQuebraGalho(), segurancaDados: estadoSegurancaDados(), vozGemini: diagnosticoVozGemini(), pushAgenda: { configurado: pushConfigurado(), variaveis: { HERMES_VAPID_PUBLIC_KEY: Boolean(process.env.HERMES_VAPID_PUBLIC_KEY), HERMES_VAPID_PRIVATE_KEY: Boolean(process.env.HERMES_VAPID_PRIVATE_KEY), HERMES_VAPID_SUBJECT: Boolean(process.env.HERMES_VAPID_SUBJECT) } } })
 })
 
 app.get('/api/knowledge/:id/content', auth, (req, res) => {
