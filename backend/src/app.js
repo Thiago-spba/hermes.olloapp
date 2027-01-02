@@ -11,7 +11,7 @@ import verifySupremoRoutes from './routes/verifySupremo.js'
 import chatRoutes from './routes/chat.js'
 import agendaRoutes from './routes/agenda.js'
 import transcribeRoutes from './routes/transcribe.js'
-import db, { initDatabase, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
+import { initDatabase, getKnowledgeContent, estadoSegurancaDados, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
 import { checkWhisperHealth } from './services/whisper.js'
 import { diagnosticoQuebraGalho } from './services/quebraGalho.js'
@@ -77,12 +77,12 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
 // Diagnostico seguro do Quebra-Galho (logado): so nomes de variaveis e
 // sim/nao de configuracao. Nunca devolve valor de chave.
 app.get('/api/diagnostico/quebra-galho', auth, (req, res) => {
-  res.json(diagnosticoQuebraGalho())
+  res.json({ ...diagnosticoQuebraGalho(), segurancaDados: estadoSegurancaDados() })
 })
 
 app.get('/api/knowledge/:id/content', auth, (req, res) => {
   try {
-    const row = db.prepare('SELECT id, filename, content FROM knowledge_base WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id)
+    const row = getKnowledgeContent(req.user.id, req.params.id)
     if (!row) return res.status(404).json({ error: 'Nao encontrado' })
     res.json(row)
   } catch (err) { res.status(500).json({ error: err.message }) }
