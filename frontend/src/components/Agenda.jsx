@@ -3,10 +3,10 @@ import { listarAgenda, criarCompromisso, editarCompromisso, excluirCompromisso }
 import { formatarQuando, paraInputLocal, rotuloRepeticao } from "../utils/agenda";
 import { CSS_ESTILO_C } from "../utils/estiloC";
 import { confirmarHermes, sucessoHermes } from "../utils/avisos";
+import { estadoPush, ativarPushAgenda } from "../utils/pushAgenda";
 
-// Agenda de compromissos: pop-up no app aberto quando vence, com
-// Feito / Adiar 1 hora / Ignorar hoje. Sem push com app fechado por
-// enquanto (nao ha infraestrutura de push no Hermes) -- dito na tela.
+// Agenda: pop-up no app aberto + push no aparelho com app fechado/outra
+// tela (apos ativar neste aparelho). Tocar na notificacao abre o pop-up.
 export const AgendaPopup = ({ item, onAcao }) => {
   if (!item) return null;
   return (
@@ -34,13 +34,13 @@ const Agenda = ({ onClose, onMudou }) => {
   const [title, setTitle] = useState("");
   const [quando, setQuando] = useState(paraInputLocal());
   const [repeat, setRepeat] = useState("none");
-  const [notif, setNotif] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
+  const [push, setPush] = useState("carregando");
 
   const carregar = useCallback(async () => {
     try { const r = await listarAgenda(); setItens(r.itens || []); setEstado("pronto"); }
     catch { setEstado("erro"); setErro("Não consegui carregar a agenda."); }
   }, []);
-  useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => { carregar(); estadoPush().then(setPush).catch(() => setPush("inativo")); }, [carregar]);
 
   const salvar = async () => {
     setErro("");
@@ -56,9 +56,10 @@ const Agenda = ({ onClose, onMudou }) => {
     if (!(await confirmarHermes({ titulo: "Excluir compromisso?", texto: `"${c.title}" sairá da sua agenda.`, confirmar: "Excluir", perigo: true }))) return;
     await excluirCompromisso(c.id); await carregar(); onMudou?.();
   };
-  const pedirNotificacao = async () => {
-    if (typeof Notification === "undefined") return;
-    setNotif(await Notification.requestPermission());
+  const ativarPush = async () => {
+    setPush("carregando");
+    try { setPush(await ativarPushAgenda()); }
+    catch { setPush("inativo"); setErro("Não consegui ativar o aviso neste aparelho. Tente de novo."); }
   };
 
   return (
@@ -69,10 +70,14 @@ const Agenda = ({ onClose, onMudou }) => {
           <div><div className="hermes-c-kicker">Hermes · agenda</div><div className="hermes-c-title">📆 Meus compromissos</div></div>
           <button type="button" className="hermes-c-btn" aria-label="Fechar" onClick={onClose}>✕</button>
         </div>
-        <p className="hermes-c-sub">Quando chegar a hora, o Hermes mostra um pop-up aqui no app com <strong>Feito</strong>, <strong>Adiar 1 hora</strong> e <strong>Ignorar hoje</strong>. Com o app totalmente fechado ainda não há aviso no celular.</p>
-        {notif === "default" && (
-          <button type="button" className="hermes-c-btn" style={{ marginBottom: 12 }} onClick={pedirNotificacao}>Permitir notificação neste aparelho</button>
+        <p className="hermes-c-sub">Quando chegar a hora, o Hermes avisa neste aparelho mesmo com o app fechado e, ao tocar, abre o pop-up com <strong>Feito</strong>, <strong>Adiar 1 hora</strong> e <strong>Ignorar hoje</strong>. A notificação não mostra o nome do compromisso na tela bloqueada.</p>
+        {push === "ativo" && <p className="hermes-c-sub" style={{ margin: "0 0 12px" }}>🔔 Aviso com app fechado: <strong>ativo neste aparelho</strong>.</p>}
+        {(push === "inativo" || push === "carregando") && (
+          <button type="button" className="hermes-c-btn" style={{ marginBottom: 12 }} disabled={push === "carregando"} onClick={ativarPush}>Ativar aviso neste aparelho (app fechado)</button>
         )}
+        {push === "bloqueado" && <p className="hermes-c-sub" style={{ margin: "0 0 12px" }}>Notificações bloqueadas para o Hermes neste aparelho. Libere nas configurações do navegador/app e volte aqui.</p>}
+        {push === "sem-servidor" && <p className="hermes-c-sub" style={{ margin: "0 0 12px" }}>Aviso com app fechado ainda não configurado no servidor (chaves VAPID).</p>}
+        {push === "sem-suporte" && <p className="hermes-c-sub" style={{ margin: "0 0 12px" }}>Este navegador não suporta aviso com app fechado.</p>}
         <div style={{ display: "grid", gap: 9 }}>
           <input className="hermes-c-input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Compromisso (ex.: Igreja)" aria-label="Compromisso" />
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>

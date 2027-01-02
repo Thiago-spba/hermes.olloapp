@@ -1,6 +1,16 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import {
+  initializeAuth,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
+} from "firebase/auth";
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  getFirestore,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -12,10 +22,31 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-// Mantem o login salvo no aparelho (so sai se clicar em Sair ou limpar os dados do navegador)
-setPersistence(auth, browserLocalPersistence).catch(() => {});
-export const db = getFirestore(app);
+
+// Login já nasce com persistência local do aparelho: sem chamada separada
+// disputando com a primeira tela. Só sai se clicar em Sair ou limpar os
+// dados do navegador.
+export const auth = initializeAuth(app, {
+  persistence: browserLocalPersistence,
+  popupRedirectResolver: browserPopupRedirectResolver,
+});
+
+// Cache persistente (IndexedDB): a conversa guardada abre do aparelho na
+// hora ao voltar para o Hermes e o Firestore sincroniza por trás. Se o
+// aparelho bloquear o IndexedDB (ex.: navegação privada), cai para o modo
+// comum em vez de quebrar o app.
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
+} catch {
+  db = getFirestore(app);
+}
+export { db };
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" }, { merge: true });
 export default app;
