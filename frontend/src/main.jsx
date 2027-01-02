@@ -20,13 +20,19 @@ createRoot(document.getElementById("root")).render(
   </StrictMode>,
 );
 
-// Registra o Service Worker para PWA offline
+// PWA rápido: registra sem esperar a tela terminar e procura atualização
+// ao voltar para o app. Se uma versão nova assumir, recarrega uma única vez.
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then(() => console.log("✅ Service Worker registrado"))
-      .catch((err) => console.warn("❌ Service Worker falhou:", err));
-  }, { merge: true });
+  const jaTinhaControle = Boolean(navigator.serviceWorker.controller);
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!jaTinhaControle || recarregou) return;
+    recarregou = true;
+    window.location.reload();
+  });
+  navigator.serviceWorker.register("/sw.js").then((registro) => {
+    const procurarAtualizacao = () => { if (document.visibilityState === "visible") registro.update().catch(() => {}); };
+    document.addEventListener("visibilitychange", procurarAtualizacao);
+    window.addEventListener("online", procurarAtualizacao);
+  }).catch((err) => console.warn("Service Worker falhou:", err));
 }
-

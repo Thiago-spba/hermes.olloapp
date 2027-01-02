@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { numeroSeguro } from "../utils/dadosAntigos";
 import { avisarHermes } from "../utils/avisos";
+import ChaveLigaDesliga from "./ChaveLigaDesliga";
+import { CHAVES_PREFERENCIAS, lerBooleano, salvarBooleano } from "../utils/preferencias";
 
 const Header = ({
   isConnected,
@@ -30,6 +32,8 @@ const Header = ({
   const [selectedVoice, setSelectedVoice] = useState(null);
   const [showVoices, setShowVoices] = useState(false);
   const [wakeLock, setWakeLock] = useState(false);
+  const [querTelaAtiva, setQuerTelaAtiva] = useState(() => lerBooleano(localStorage, CHAVES_PREFERENCIAS.telaAtiva));
+  const [showMore, setShowMore] = useState(false);
   const [activeSection, setActiveSection] = useState(null);
   const [showStudyCard, setShowStudyCard] = useState(false); // ✅ ADICIONADO
   const [rate, setRate] = useState(() =>
@@ -98,25 +102,34 @@ const Header = ({
     window.speechSynthesis.speak(u);
   };
 
-  const toggleWakeLock = async () => {
-    if (wakeLock) {
-      try {
-        await wakeLockRef.current?.release();
-      } catch {}
-      wakeLockRef.current = null;
-      setWakeLock(false);
-    } else {
-      try {
-        wakeLockRef.current = await navigator.wakeLock.request("screen");
-        setWakeLock(true);
-        wakeLockRef.current.addEventListener("release", () =>
-          setWakeLock(false),
-        );
-      } catch {
-        avisarHermes({ titulo: "Tela sempre ligada indisponível", texto: "Seu dispositivo não suporta Wake Lock." });
-      }
+  const pedirTelaAtiva = async () => {
+    try {
+      wakeLockRef.current = await navigator.wakeLock.request("screen");
+      setWakeLock(true);
+      wakeLockRef.current.addEventListener("release", () => setWakeLock(false));
+      return true;
+    } catch { setWakeLock(false); return false; }
+  };
+  const toggleWakeLock = async (ligar) => {
+    setQuerTelaAtiva(ligar);
+    salvarBooleano(localStorage, CHAVES_PREFERENCIAS.telaAtiva, ligar);
+    if (!ligar) {
+      try { await wakeLockRef.current?.release(); } catch {}
+      wakeLockRef.current = null; setWakeLock(false); return;
+    }
+    if (!(await pedirTelaAtiva())) {
+      avisarHermes({ titulo: "Tela sempre ligada indisponível", texto: "Seu dispositivo não suporta Wake Lock. A preferência ficou salva para tentar de novo ao reabrir." });
     }
   };
+  // Preferência salva: tenta religar ao abrir/voltar; se o navegador exigir toque, tenta no primeiro toque.
+  useEffect(() => {
+    if (!querTelaAtiva) return undefined;
+    const tentar = () => { if (document.visibilityState === "visible" && !wakeLockRef.current) pedirTelaAtiva(); };
+    tentar();
+    document.addEventListener("visibilitychange", tentar);
+    window.addEventListener("pointerdown", tentar, { once: true });
+    return () => { document.removeEventListener("visibilitychange", tentar); window.removeEventListener("pointerdown", tentar); };
+  }, [querTelaAtiva]);
 
   const c = {
     bg: isDark ? "rgba(7,26,20,0.95)" : "rgba(240,250,247,0.95)",
@@ -196,7 +209,7 @@ const Header = ({
       {menuOpen && (
         <div
           onClick={() => {
-            setMenuOpen(false);
+            setMenuOpen(false); setShowMore(false);
             setShowVoices(false);
             setActiveSection(null);
           }}
@@ -461,7 +474,7 @@ const Header = ({
                   backgroundColor: c.menuBg,
                   border: `1px solid ${c.border}`,
                   borderRadius: "16px",
-                  width: "260px",
+                  width: "min(320px, calc(100vw - 24px))",
                   maxHeight: "calc(100vh - 60px)",
                   overflowY: "auto",
                   overflowX: "hidden",
@@ -581,158 +594,18 @@ const Header = ({
                   ))}
                 </div>
 
-                {/* ✅ ADICIONADO: Modo Estudo — antes do tamanho de fonte */}
-                <button
-                  onClick={() => setShowStudyCard(true)}
-                  className="hermes-menu-item"
-                  style={{
-                    width: "100%",
-                    padding: "12px 16px",
-                    backgroundColor: studyMode
-                      ? isDark
-                        ? "#0d2e1f"
-                        : "#e0f5ef"
-                      : "transparent",
-                    border: "none",
-                    borderBottom: `1px solid ${c.border}`,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    color: studyMode
-                      ? isDark
-                        ? "#00e5aa"
-                        : "#007a55"
-                      : c.text,
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span style={{ fontSize: "18px" }}>💡</span>
-                    <span>Modo Estudo</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "10px",
-                      backgroundColor: studyMode
-                        ? isDark
-                          ? "#143d2e"
-                          : "#ccede5"
-                        : "transparent",
-                      color: studyMode ? "#00e5aa" : c.sub,
-                      border: studyMode ? "1px solid #00e5aa" : "none",
-                    }}
-                  >
-                    {studyMode ? "ON" : "OFF"}
-                  </span>
+                <div style={{ padding: "12px 16px 4px", fontSize: 11, fontWeight: 900, letterSpacing: 1.2, color: c.sub }}>USAR AGORA</div>
+                <ChaveLigaDesliga icone="💡" rotulo="Modo Estudo" descricao="Conceito, exemplo e exercício" ligado={studyMode} isDark={isDark}
+                  onChange={(v) => { if (v && !studyMode) setShowStudyCard(true); else onToggleStudyMode(v); }} />
+                <ChaveLigaDesliga icone="🧮" rotulo="Modo Aula" descricao="Roteiro com fala e quadro" ligado={aulaMode} isDark={isDark}
+                  onChange={(v) => onToggleAulaMode?.(v)} />
+                <ChaveLigaDesliga icone="🤝" rotulo="Ajudante" descricao="Usa sua grade em todas as conversas" ligado={ajudanteMode} isDark={isDark}
+                  onChange={(v) => onToggleAjudanteMode?.(v)} />
+                <button type="button" aria-expanded={showMore} onClick={() => setShowMore(v => !v)} className="hermes-menu-item"
+                  style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, fontWeight: 800, color: c.text }}>
+                  <span>••• Mais</span><span aria-hidden="true">{showMore ? "▲" : "▼"}</span>
                 </button>
-
-                {/* Modo Aula — gera roteiro de aula (fala + quadro) */}
-                <button
-                  onClick={() => {
-                    onToggleAulaMode?.(!aulaMode);
-                    setMenuOpen(false);
-                  }}
-                  className="hermes-menu-item"
-                  title="Gera o roteiro de aula: parte para o professor e roteiro com fala e quadro"
-                  style={{
-                    width: "100%",
-                    padding: "12px 16px",
-                    backgroundColor: aulaMode
-                      ? isDark
-                        ? "#0d2e1f"
-                        : "#e0f5ef"
-                      : "transparent",
-                    border: "none",
-                    borderBottom: `1px solid ${c.border}`,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    color: aulaMode
-                      ? isDark
-                        ? "#00e5aa"
-                        : "#007a55"
-                      : c.text,
-                  }}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span style={{ fontSize: "18px" }}>🧮</span>
-                    <span>Modo Aula</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "10px",
-                      backgroundColor: aulaMode
-                        ? isDark
-                          ? "#143d2e"
-                          : "#ccede5"
-                        : "transparent",
-                      color: aulaMode ? "#00e5aa" : c.sub,
-                      border: aulaMode ? "1px solid #00e5aa" : "none",
-                    }}
-                  >
-                    {aulaMode ? "ON" : "OFF"}
-                  </span>
-                </button>
-
-                {/* Ajudante — assistente da vida escolar (grade, "o que tenho hoje") */}
-                <button
-                  onClick={() => {
-                    onToggleAjudanteMode?.(!ajudanteMode);
-                    setMenuOpen(false);
-                  }}
-                  className="hermes-menu-item"
-                  title="Assistente pessoal: responde 'o que tenho hoje?' pela sua grade de aulas"
-                  style={{
-                    width: "100%",
-                    padding: "12px 16px",
-                    backgroundColor: ajudanteMode ? (isDark ? "#0d2e1f" : "#e0f5ef") : "transparent",
-                    border: "none",
-                    borderBottom: `1px solid ${c.border}`,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    color: ajudanteMode ? (isDark ? "#00e5aa" : "#007a55") : c.text,
-                  }}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span style={{ fontSize: "18px" }}>🤝</span>
-                    <span>Ajudante</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "10px",
-                      backgroundColor: ajudanteMode ? (isDark ? "#143d2e" : "#ccede5") : "transparent",
-                      color: ajudanteMode ? "#00e5aa" : c.sub,
-                      border: ajudanteMode ? "1px solid #00e5aa" : "none",
-                    }}
-                  >
-                    {ajudanteMode ? "ON" : "OFF"}
-                  </span>
-                </button>
-
+                {showMore && (<>
                 {/* Minha grade — cadastro da grade de aulas do usuario */}
                 <button
                   onClick={() => {
@@ -783,66 +656,14 @@ const Header = ({
                   <span>Meu perfil</span>
                 </button>
 
-                {/* Modo Documento — mostra a conversa como pagina de PDF */}
-                <button
-                  onClick={() => {
-                    onToggleDocMode?.();
-                    setMenuOpen(false);
-                  }}
-                  className="hermes-menu-item"
-                  title="Mostra a conversa como uma pagina de documento (fundo branco), mantendo o campo de mensagem e audio"
-                  style={{
-                    width: "100%",
-                    padding: "12px 16px",
-                    backgroundColor: docMode
-                      ? isDark
-                        ? "#0d2e1f"
-                        : "#e0f5ef"
-                      : "transparent",
-                    border: "none",
-                    borderBottom: `1px solid ${c.border}`,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    color: docMode
-                      ? isDark
-                        ? "#00e5aa"
-                        : "#007a55"
-                      : c.text,
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span style={{ fontSize: "18px" }}>📄</span>
-                    <span>Modo Documento</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "10px",
-                      backgroundColor: docMode
-                        ? isDark
-                          ? "#143d2e"
-                          : "#ccede5"
-                        : "transparent",
-                      color: docMode ? "#00e5aa" : c.sub,
-                      border: docMode ? "1px solid #00e5aa" : "none",
-                    }}
-                  >
-                    {docMode ? "ON" : "OFF"}
-                  </span>
+                </>)}
+                <ChaveLigaDesliga icone="📄" rotulo="Modo Documento" descricao="Conversa como página para PDF" ligado={docMode} isDark={isDark}
+                  onChange={() => onToggleDocMode?.()} />
+                <button type="button" aria-expanded={showMore} onClick={() => setShowMore(v => !v)} className="hermes-menu-item"
+                  style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, fontWeight: 800, color: c.text }}>
+                  <span>••• Mais: texto, voz e tela</span><span aria-hidden="true">{showMore ? "▲" : "▼"}</span>
                 </button>
-
+                {showMore && (<>
                 {/* Tamanho de fonte */}
                 <div
                   style={{
@@ -1061,58 +882,8 @@ const Header = ({
                   </div>
                 </div>
 
-                {/* Tela ativa */}
-                <button
-                  onClick={toggleWakeLock}
-                  className="hermes-menu-item"
-                  style={{
-                    width: "100%",
-                    padding: "12px 16px",
-                    backgroundColor: wakeLock
-                      ? isDark
-                        ? "#0d2e1f"
-                        : "#e0f5ef"
-                      : "transparent",
-                    border: "none",
-                    borderBottom: `1px solid ${c.border}`,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    color: wakeLock ? (isDark ? "#00e5aa" : "#007a55") : c.text,
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <span>📱</span>
-                    <span>Manter tela ativa</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "10px",
-                      backgroundColor: wakeLock
-                        ? isDark
-                          ? "#143d2e"
-                          : "#ccede5"
-                        : "transparent",
-                      color: wakeLock ? "#00e5aa" : c.sub,
-                      border: wakeLock ? "1px solid #00e5aa" : "none",
-                    }}
-                  >
-                    {wakeLock ? "ON" : "OFF"}
-                  </span>
-                </button>
-
+                <ChaveLigaDesliga icone="📱" rotulo="Manter tela ativa" descricao={querTelaAtiva && !wakeLock ? "Ligado; aguardando o aparelho permitir" : "Não deixa a tela apagar"} ligado={querTelaAtiva} isDark={isDark} onChange={toggleWakeLock} />
+                </>)}
                 {/* Humanizar: desligado, gratuito ou na mesma IA */}
                 <div
                   style={{
@@ -1193,7 +964,7 @@ const Header = ({
                   }}
                 >
                   <span>{isDark ? "☀️" : "🌙"}</span>
-                  <span>{isDark ? "Modo Claro" : "Modo Escuro"}</span>
+                  <span>Tema: {isDark ? "escuro ligado" : "claro ligado"}</span>
                 </button>
 
                 {/* Sair */}
