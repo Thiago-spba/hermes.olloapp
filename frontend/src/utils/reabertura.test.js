@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   INTERVALO_ATUALIZACAO_SW_MS,
-  INTERVALO_RECARGA_NOVA_VERSAO_MS,
+  TEMPO_MINIMO_ABERTURA_MS,
   assinaturaMensagens,
   deveProcurarAtualizacao,
-  deveRecarregarNovaVersao,
   podeAplicarConversaAtualizada,
+  tempoRestanteAbertura,
 } from './reabertura.js'
 
 const mensagens = [
@@ -23,11 +23,14 @@ test('atualização do app é procurada ao abrir e com trava curta', () => {
   assert.ok(INTERVALO_ATUALIZACAO_SW_MS <= 5 * 60 * 1000)
 })
 
-test('recarga de versão nova acontece uma vez, sem loop', () => {
-  const agora = 1_800_000_000_000
-  assert.equal(deveRecarregarNovaVersao(null, agora), true)
-  assert.equal(deveRecarregarNovaVersao(agora - 1000, agora), false)
-  assert.equal(deveRecarregarNovaVersao(agora - INTERVALO_RECARGA_NOVA_VERSAO_MS, agora), true)
+test('animação de abertura fica pelo menos 3 segundos', () => {
+  assert.equal(TEMPO_MINIMO_ABERTURA_MS, 3000)
+  assert.equal(tempoRestanteAbertura(1000, 1000), 3000)
+  assert.equal(tempoRestanteAbertura(1000, 2500), 1500)
+  assert.equal(tempoRestanteAbertura(1000, 4000), 0)
+  assert.equal(tempoRestanteAbertura(1000, 9000), 0)
+  // sem marca de início, espera o tempo cheio (nunca some na hora)
+  assert.equal(tempoRestanteAbertura(undefined, 1000), 3000)
 })
 
 test('conversa fresca só entra se a tela retomada não foi mexida', () => {

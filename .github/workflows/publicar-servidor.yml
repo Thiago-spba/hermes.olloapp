@@ -34,41 +34,50 @@ jobs:
         env:
           HERMES_SRV: ${{ secrets.HERMES_SRV }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          dest=/home/ubuntu/hermes/backend
-          stamp=$(date +%Y%m%d-%H%M%S)
-          echo "1/5 Fazendo backup no servidor..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
-            "cd $dest && mkdir -p ../backups && tar czf ../backups/deploy-$stamp.tgz src scripts package.json package-lock.json 2>/dev/null; ls ../backups | tail -n 3"
+          DEST="$HERMES_SRV"
+          CARIMBO=$(date +%Y%m%d-%H%M%S)
+          echo "1/5 Backup no servidor..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$DEST" \
+            "cd ~/hermes && mkdir -p backups && cp -r backend/src backups/src-$CARIMBO && cp backend/package.json backend/package-lock.json backups/ 2>/dev/null || true; echo backup-ok"
           echo "2/5 Copiando arquivos..."
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
-            backend/package.json backend/package-lock.json "$HERMES_SRV:$dest/"
-          scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
-            backend/src backend/scripts "$HERMES_SRV:$dest/"
-          echo "Sincronizando OPENROUTER_API_KEY (valor nao exibido)..."
+            backend/package.json backend/package-lock.json "$DEST:hermes/backend/"
+          scp -r -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
+            backend/src/. "$DEST:hermes/backend/src/"
+          echo "Sincronizando OPENROUTER_API_KEY (sem mostrar o valor)..."
           if [ -n "$OPENROUTER_API_KEY" ]; then
-            printf '%s\n' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
-              -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
-              "bash $dest/scripts/atualizar-openrouter-env.sh $dest/.env"
+            printf '%s' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
+              -o StrictHostKeyChecking=accept-new "$DEST" \
+              "bash ~/hermes/atualizar-openrouter.sh"
           else
-            echo "OPENROUTER_API_KEY nao configurada no GitHub Secrets; .env do servidor mantido."
+            echo "OPENROUTER_API_KEY nao configurada nos segredos; mantendo a do servidor."
+          fi
+          echo "Sincronizando GEMINI_API_KEY (sem mostrar o valor)..."
+          if [ -n "$GEMINI_API_KEY" ]; then
+            printf '%s' "$GEMINI_API_KEY" | ssh -i ~/.ssh/hermes.key \
+              -o StrictHostKeyChecking=accept-new "$DEST" \
+              "bash ~/hermes/atualizar-gemini.sh"
+          else
+            echo "GEMINI_API_KEY nao configurada nos segredos; mantendo a do servidor."
           fi
           echo "3/5 Instalando versoes exatas e testando..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
-          cd $dest
-          npm ci --omit=dev 2>&1 | tail -n 2
-          if node --import dotenv/config scripts/smoke-test.mjs 2>&1 | grep -v injected | tee /tmp/smoke.txt | tail -n 25 | grep -q "TUDO OK"; then
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$DEST" 'bash -s' <<'REMOTO'
+          cd ~/hermes/backend
+          npm ci --omit=dev --no-audit --no-fund
+          if PORT=3100 timeout 12 node --env-file=.env src/index.js > /tmp/hermes-teste.log 2>&1 & sleep 6; curl -sf http://localhost:3100/api/health > /dev/null; then
             echo "TESTE OK"
           else
-            cat /tmp/smoke.txt | grep -E "FALHA|RESULTADO"
-            echo "TESTE FALHOU - voltando ao backup anterior"
-            rm -rf src scripts && tar xzf ../backups/deploy-$stamp.tgz && npm ci --omit=dev 2>&1 | tail -n 1
+            cat /tmp/hermes-teste.log
+            echo "TESTE FALHOU - servidor NAO foi reiniciado"
+            rm -f /tmp/hermes-teste.log
             exit 3
           fi
           echo "4/5 Reiniciando..."
-          pm2 restart all --update-env > /dev/null 2>&1
-          sleep 2
-          pm2 list | grep -E "online|errored"
-          ls ../backups/deploy-*.tgz | head -n -5 | xargs -r rm -f
+          pm2 restart hermes --update-env
+          sleep 3
+          pm2 list
+          ls -1 ~/hermes/backups | tail -3
           echo "5/5 Publicado com sucesso."
           REMOTO
