@@ -9,6 +9,7 @@ import { transcribeAudio } from "../services/api";
 import { avisarHermes } from "../utils/avisos";
 import ChaveLigaDesliga from "./ChaveLigaDesliga";
 import { CHAVES_PREFERENCIAS, lerBooleano, salvarBooleano } from "../utils/preferencias";
+import { alturaCaixa, caixaPrecisaRolagem } from "../utils/caixaTexto";
 
 // ✅ ECG animado ocupando toda a largura do campo
 const Heartbeat = ({ isDark }) => {
@@ -541,10 +542,30 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false
     };
   }, [isLoading]);
 
-  const adjustHeight = (el) => {
+  // Caixa expansível: cresce com o texto até 40% da tela (máx. 320px) e
+  // depois rola por dentro, para a transcrição aparecer o máximo possível
+  // sem cobrir a conversa nem empurrar os botões.
+  const adjustHeight = useCallback((el) => {
+    if (!el) return;
     el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, 120) + "px";
-  };
+    const alturaTela = window.innerHeight;
+    const alvo = alturaCaixa(el.scrollHeight, alturaTela);
+    if (alvo) el.style.height = alvo + "px";
+    el.style.overflowY = caixaPrecisaRolagem(el.scrollHeight, alturaTela) ? "auto" : "hidden";
+  }, []);
+  // Recalcula em toda mudança de texto: digitar, colar, transcrição pronta,
+  // rascunho restaurado ao abrir e limpeza depois de enviar. Antes só o
+  // digitar e um requestAnimationFrame da transcrição ajustavam, e a caixa
+  // ficava em uma linha com o texto transcrito cortado.
+  useEffect(() => {
+    if (textareaRef.current) adjustHeight(textareaRef.current);
+  }, [text, isLoading, adjustHeight]);
+  // Girar o aparelho ou abrir/fechar o teclado muda o teto: recalcula.
+  useEffect(() => {
+    const aoRedimensionar = () => adjustHeight(textareaRef.current);
+    window.addEventListener("resize", aoRedimensionar);
+    return () => window.removeEventListener("resize", aoRedimensionar);
+  }, [adjustHeight]);
   const handleChange = (e) => {
     setText(e.target.value);
     adjustHeight(e.target);
@@ -612,10 +633,14 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false
     setAttachedAudio(null);
     setText((prev) => mergeTranscript(prev, transcript));
     requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        adjustHeight(textareaRef.current);
-        textareaRef.current.focus();
-      }
+      const el = textareaRef.current;
+      if (!el) return;
+      adjustHeight(el);
+      el.focus();
+      // Cursor e rolagem no fim: ele vê o começo da caixa expandida e o
+      // texto recém-transcrito sem precisar rolar na mão.
+      try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* seleção é opcional */ }
+      el.scrollTop = el.scrollHeight;
     });
   };
 
@@ -975,7 +1000,8 @@ const styles = {
   },
   inputWrapper: {
     display: "flex",
-    alignItems: "center",
+    // Botões fixos na base: a caixa cresce para cima e eles não sobem junto.
+    alignItems: "flex-end",
     gap: "6px",
     border: "1px solid",
     borderRadius: "14px",
@@ -985,6 +1011,8 @@ const styles = {
   },
   textarea: {
     flex: 1,
+    minWidth: 0,
+    boxSizing: "border-box",
     backgroundColor: "transparent",
     border: "none",
     outline: "none",
@@ -994,6 +1022,11 @@ const styles = {
     fontFamily: "inherit",
     transition: "color 0.3s ease",
     padding: "2px 4px",
+    // Mesmo teto do cálculo em caixaTexto.js; acima dele, rolagem interna
+    // (o overflowY é ligado/desligado pelo adjustHeight).
+    maxHeight: "min(40dvh, 320px)",
+    overflowY: "hidden",
+    overflowWrap: "break-word",
   },
   sendButton: {
     border: "none",
