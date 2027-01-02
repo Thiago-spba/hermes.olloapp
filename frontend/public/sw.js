@@ -1,10 +1,11 @@
-const CACHE_NAME = 'hermes-ai-v4-etapa2';
+const CACHE_NAME = 'hermes-ai-v5-reabertura';
 const ASSETS = ['/', '/index.html', '/favicon-96x96.png', '/apple-touch-icon.png',
   '/web-app-manifest-192x192.png', '/web-app-manifest-512x512.png', '/site.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
-  self.skipWaiting();
+  // Sem skipWaiting: a versão nova espera o app fechar de verdade.
+  // Voltar para o Hermes nunca recarrega a tela no meio da conversa.
 });
 
 self.addEventListener('activate', (event) => {
@@ -30,19 +31,28 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return; // API, Firebase e Google sempre da rede
   if (url.pathname.startsWith('/api/')) return;
 
-  // Abrir o app: rede primeiro para não ficar preso em versão velha;
-  // sem rede, abre a última tela guardada.
+  // Abrir o app: mostra a última tela guardada NA HORA e busca a versão
+  // nova por trás para a próxima abertura. Antes era rede primeiro, e
+  // voltar para o Hermes demorava segundos "atualizando".
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then((r) => guardar('/index.html', r))
-      .catch(async () => (await caches.match('/index.html')) || caches.match('/')));
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const guardado = (await cache.match('/index.html')) || (await cache.match('/'));
+      const atualizar = fetch(request).then((r) => guardar('/index.html', r)).catch(() => guardado);
+      if (guardado) { event.waitUntil(atualizar); return guardado; }
+      return atualizar;
+    })());
     return;
   }
 
-  // Arquivos do app (JS/CSS/ícones com nome versionado): mostra o guardado
-  // na hora e atualiza por trás para a próxima abertura.
+  // Arquivos com nome versionado (hash) nunca mudam: guardado é definitivo,
+  // sem gastar rede a cada abertura. Os demais (ícones/manifest) mostram o
+  // guardado na hora e atualizam por trás.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const guardado = await cache.match(request);
+    const versionado = /\/assets\/.+-[A-Za-z0-9_-]{6,}(-v\d+)?\.(js|css)$/.test(url.pathname);
+    if (guardado && versionado) return guardado;
     const atualizar = fetch(request).then((r) => guardar(request, r)).catch(() => guardado);
     if (guardado) { event.waitUntil(atualizar); return guardado; }
     return atualizar;

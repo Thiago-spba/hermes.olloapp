@@ -1,7 +1,8 @@
 import { db } from './firebase'
 import {
   collection, addDoc, setDoc, getDocs,
-  doc, query, orderBy, limit, serverTimestamp, deleteDoc, getDoc
+  doc, query, orderBy, limit, serverTimestamp, deleteDoc,
+  getDoc, getDocFromCache, getDocFromServer
 } from 'firebase/firestore'
 
 export const createConversation = async (userId) => {
@@ -50,10 +51,34 @@ export const getConversations = async (userId) => {
   return conversations
 }
 
+// Uma conversa só, direto pelo documento. Antes isto baixava TODAS as
+// conversas (com todas as mensagens) para achar uma — era a demora de
+// segundos ao reabrir o Hermes.
 export const getConversation = async (userId, conversationId) => {
-  const snapshot = await getDocs(collection(db, 'conversations', userId, 'chats'))
-  const found = snapshot.docs.find(d => d.id === conversationId)
-  return found ? { id: found.id, ...found.data() } : null
+  const snapshot = await getDoc(doc(db, 'conversations', userId, 'chats', conversationId))
+  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null
+}
+
+// Reabertura instantânea: devolve primeiro a cópia guardada no aparelho
+// (cache persistente) e busca a cópia fresca do servidor por trás,
+// entregando em onRefresh. Sem cópia no aparelho, busca direto (um
+// documento só). Erro de rede na atualização mantém a cópia local.
+export const getConversationCacheFirst = async (userId, conversationId, onRefresh) => {
+  const ref = doc(db, 'conversations', userId, 'chats', conversationId)
+  let local = null
+  try {
+    const snapshot = await getDocFromCache(ref)
+    if (snapshot.exists()) local = { id: snapshot.id, ...snapshot.data() }
+  } catch { /* ainda não há cópia neste aparelho */ }
+  if (!local) return getConversation(userId, conversationId)
+  if (typeof onRefresh === 'function') {
+    getDocFromServer(ref)
+      .then((snapshot) => {
+        if (snapshot.exists()) onRefresh({ id: snapshot.id, ...snapshot.data() })
+      })
+      .catch(() => { /* sem rede: fica a cópia do aparelho */ })
+  }
+  return local
 }
 
 // ============ PROJETOS ============

@@ -5,6 +5,7 @@ import {
   finishConversation,
   getConversations,
   getConversation,
+  getConversationCacheFirst,
   updateConversationTitle,
 } from '../services/firestoreService'
 import { gerarTituloResumo } from '../services/api'
@@ -59,24 +60,33 @@ const useConversation = (userId) => {
     }
   }, [userId])
 
-  const resumeSavedConversation = useCallback(async () => {
+  const resumeSavedConversation = useCallback(async (onRefresh) => {
     if (!userId) return null
     const savedId = localStorage.getItem('hermes-conv-id')
     if (!savedId) return null
     try {
-      const conv = await getConversation(userId, savedId)
+      // Cópia do aparelho primeiro (instantânea); a fresca do servidor
+      // chega depois em onRefresh, sem segurar a abertura.
+      const conv = await getConversationCacheFirst(userId, savedId, (fresca) => {
+        const mensagens = mensagensSeguras(fresca?.messages)
+        if (mensagens.length > 0 && conversationIdRef.current === savedId) {
+          currentMessages.current = mensagens
+          onRefresh?.({ ...fresca, messages: mensagens })
+        }
+      })
       const mensagens = mensagensSeguras(conv?.messages)
       if (conv && mensagens.length > 0) {
         setConversationId(savedId)
         conversationIdRef.current = savedId
         currentMessages.current = mensagens
         return { ...conv, messages: mensagens }
-      } else {
-        localStorage.removeItem('hermes-conv-id')
       }
-    } catch (error) {
-      console.error('Erro ao retomar conversa:', error)
+      // Conversa confirmada vazia/inexistente: aí sim limpa o atalho.
       localStorage.removeItem('hermes-conv-id')
+    } catch (error) {
+      // Falha passageira (rede/servidor) não apaga o atalho: na próxima
+      // abertura a mesma conversa continua sendo retomada.
+      console.error('Erro ao retomar conversa:', error)
     }
     return null
   }, [userId])
@@ -154,17 +164,24 @@ const useConversation = (userId) => {
     await loadHistory()
   }, [userId, startNewConversation, loadHistory, tituloParaEncerrar])
 
-  const resumeConversation = useCallback(async (id) => {
+  const resumeConversation = useCallback(async (id, onRefresh) => {
     if (!userId || !id) return null
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current)
     try {
-      const conv = await getConversation(userId, id)
-      if (conv && conv.messages?.length > 0) {
+      const conv = await getConversationCacheFirst(userId, id, (fresca) => {
+        const mensagens = mensagensSeguras(fresca?.messages)
+        if (mensagens.length > 0 && conversationIdRef.current === id) {
+          currentMessages.current = mensagens
+          onRefresh?.(mensagens)
+        }
+      })
+      const mensagens = mensagensSeguras(conv?.messages)
+      if (conv && mensagens.length > 0) {
         setConversationId(id)
         conversationIdRef.current = id
-        currentMessages.current = conv.messages
+        currentMessages.current = mensagens
         localStorage.setItem('hermes-conv-id', id)
-        return conv.messages
+        return mensagens
       }
     } catch (error) {
       console.error('Erro ao resgatar conversa:', error)
