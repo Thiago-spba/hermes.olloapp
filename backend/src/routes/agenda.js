@@ -1,6 +1,6 @@
 import { Router } from "express"
 import auth from "../middleware/auth.js"
-import { listCompromissos, getCompromisso, createCompromisso, updateCompromisso, deleteCompromisso } from "../services/database.js"
+import { listCompromissos, getCompromisso, createCompromisso, updateCompromisso, deleteCompromisso, limparPushAgenda } from "../services/database.js"
 import { validarCompromisso, compromissoVencido, aplicarAcaoAgenda } from "../services/agenda.js"
 
 const router = Router()
@@ -23,6 +23,7 @@ router.put("/:id", auth, (req, res) => {
   const v = validarCompromisso(req.body)
   if (v.erro) return res.status(400).json({ error: v.erro })
   updateCompromisso(req.user.id, req.params.id, { ...v, status: "pending", snooze_until: null, ignored_on: null })
+  limparPushAgenda(req.params.id)
   res.json({ ok: true, item: getCompromisso(req.user.id, req.params.id) })
 })
 
@@ -36,7 +37,7 @@ router.post("/:id/acao", auth, (req, res) => {
 })
 
 router.delete("/:id", auth, (req, res) => {
-  deleteCompromisso(req.user.id, req.params.id)
+  deleteCompromisso(req.user.id, req.params.id); limparPushAgenda(req.params.id)
   res.json({ ok: true })
 })
 

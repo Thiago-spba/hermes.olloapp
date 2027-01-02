@@ -42,3 +42,9 @@ export const aplicarAcaoAgenda = (c, acao, agora = new Date()) => {
   if (acao === "ignorar") return { ignored_on: dataSaoPaulo(agora), snooze_until: null };
   return null;
 };
+
+
+// Identidade de uma ocorrencia para nao repetir o push: adiar muda o
+// vencimento, ignorar libera novo aviso no dia seguinte, editar limpa o log.
+export const chaveOcorrenciaAgenda = (c) =>
+  [c.starts_at, c.snooze_until || '', c.ignored_on || ''].join('|');

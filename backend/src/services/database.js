@@ -112,6 +112,27 @@ export const initDatabase = () => {
     )
   `)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_compromissos_user ON compromissos(user_id, starts_at)`)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      endpoint TEXT NOT NULL UNIQUE,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_agent TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)`)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agenda_push_log (
+      compromisso_id INTEGER NOT NULL,
+      occurrence_key TEXT NOT NULL,
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (compromisso_id, occurrence_key)
+    )
+  `)
   migrarCriptografia()
   console.log('✅ Banco de dados inicializado.')
 }
@@ -431,3 +452,30 @@ export const getKnowledgeContent = (userId, id) => {
     content: abrir(userId, 'knowledge_base.content', row.content),
   }
 }
+
+
+// Push da agenda: assinatura por usuario+aparelho. Endpoint e unico; se o
+// mesmo aparelho trocar de conta, a assinatura passa para a conta atual.
+export const savePushSubscription = (userId, sub, userAgent = '') =>
+  db.prepare(`
+    INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh,
+      auth=excluded.auth, user_agent=excluded.user_agent, updated_at=CURRENT_TIMESTAMP
+  `).run(userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth, String(userAgent || '').slice(0, 300))
+export const deletePushSubscription = (userId, endpoint) =>
+  db.prepare(`DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?`).run(userId, endpoint)
+export const listPushSubscriptions = (userId) =>
+  db.prepare(`SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?`).all(userId)
+export const deletePushEndpoint = (endpoint) =>
+  db.prepare(`DELETE FROM push_subscriptions WHERE endpoint = ?`).run(endpoint)
+export const listCompromissosPendentes = () =>
+  db.prepare(`SELECT * FROM compromissos WHERE status != 'done' ORDER BY starts_at ASC`).all()
+    .map(row => abrirCompromisso(row.user_id, row))
+// Reserva o envio antes de disparar: duas verificacoes/reinicios nao duplicam.
+export const reservarPushAgenda = (id, chave) =>
+  db.prepare(`INSERT OR IGNORE INTO agenda_push_log (compromisso_id, occurrence_key) VALUES (?, ?)`).run(id, chave).changes > 0
+export const liberarPushAgenda = (id, chave) =>
+  db.prepare(`DELETE FROM agenda_push_log WHERE compromisso_id = ? AND occurrence_key = ?`).run(id, chave)
+export const limparPushAgenda = (id) =>
+  db.prepare(`DELETE FROM agenda_push_log WHERE compromisso_id = ?`).run(id)

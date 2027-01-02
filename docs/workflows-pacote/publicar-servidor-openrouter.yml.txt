@@ -57,6 +57,7 @@ jobs:
           ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
           cd $dest
           npm ci --omit=dev 2>&1 | tail -n 2
+          node scripts/garantir-vapid.mjs
           if node --import dotenv/config scripts/smoke-test.mjs 2>&1 | grep -v injected | tee /tmp/smoke.txt | tail -n 25 | grep -q "TUDO OK"; then
             echo "TESTE OK"
           else
