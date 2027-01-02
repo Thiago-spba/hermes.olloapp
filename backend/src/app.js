@@ -10,6 +10,8 @@ import corsMiddleware from './middleware/cors.js'
 import verifySupremoRoutes from './routes/verifySupremo.js'
 import chatRoutes from './routes/chat.js'
 import agendaRoutes from './routes/agenda.js'
+import pushRoutes from './routes/push.js'
+import { iniciarPushAgenda, pushConfigurado } from './services/pushAgenda.js'
 import transcribeRoutes from './routes/transcribe.js'
 import { initDatabase, getKnowledgeContent, estadoSegurancaDados, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
@@ -56,6 +58,7 @@ app.use('/api/auth/verify-supremo', rateLimit({
 app.use('/api/auth', verifySupremoRoutes)
 app.use('/api/chat', chatRoutes)
 app.use('/api/agenda', agendaRoutes)
+app.use('/api/push', pushRoutes)
 app.use('/api/transcribe', transcribeRoutes)
 
 // Titulo da conversa como resumo do assunto (uma chamada curta ao Jr,
@@ -77,7 +80,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
 // Diagnostico seguro do Quebra-Galho (logado): so nomes de variaveis e
 // sim/nao de configuracao. Nunca devolve valor de chave.
 app.get('/api/diagnostico/quebra-galho', auth, (req, res) => {
-  res.json({ ...diagnosticoQuebraGalho(), segurancaDados: estadoSegurancaDados() })
+  res.json({ ...diagnosticoQuebraGalho(), segurancaDados: estadoSegurancaDados(), pushAgenda: { configurado: pushConfigurado(), variaveis: { HERMES_VAPID_PUBLIC_KEY: Boolean(process.env.HERMES_VAPID_PUBLIC_KEY), HERMES_VAPID_PRIVATE_KEY: Boolean(process.env.HERMES_VAPID_PRIVATE_KEY), HERMES_VAPID_SUBJECT: Boolean(process.env.HERMES_VAPID_SUBJECT) } } })
 })
 
 app.get('/api/knowledge/:id/content', auth, (req, res) => {
@@ -145,4 +148,4 @@ app.post("/api/extract-pdf", auth, multer({ storage: multer.memoryStorage(), lim
   } catch (err) { res.status(500).json({ error: err.message }) }
 })
 
-export const startServer = async () => { initDatabase(); app.listen(process.env.PORT || 3001); }
+export const startServer = async () => { initDatabase(); iniciarPushAgenda(); app.listen(process.env.PORT || 3001); }

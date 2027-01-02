@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hermes-ai-v4-etapa2';
+const CACHE_NAME = 'hermes-ai-v5-push-agenda';
 const ASSETS = ['/', '/index.html', '/favicon-96x96.png', '/apple-touch-icon.png',
   '/web-app-manifest-192x192.png', '/web-app-manifest-512x512.png', '/site.webmanifest'];
 
@@ -49,12 +49,30 @@ self.addEventListener('fetch', (event) => {
   })());
 });
 
-// Notificação de compromisso (app aberto/em segundo plano): tocar abre o Hermes.
+// Push da agenda com app fechado/outra tela. Payload generico (sem titulo
+// do compromisso); tocar abre/foca o Hermes e o pop-up Feito/Adiar/Ignorar.
+self.addEventListener('push', (event) => {
+  let dados = {};
+  try { dados = event.data ? event.data.json() : {}; } catch {}
+  const titulo = dados.title || 'Hermes · compromisso';
+  event.waitUntil(self.registration.showNotification(titulo, {
+    body: dados.body || 'Você tem um compromisso agora. Toque para abrir.',
+    icon: '/web-app-manifest-192x192.png',
+    badge: '/favicon-96x96.png',
+    tag: dados.tag || 'hermes-agenda',
+    renotify: false,
+    data: { url: dados.url || '/' },
+  }));
+});
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const destino = event.notification.data?.url || '/';
   event.waitUntil((async () => {
     const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (clientes.length) return clientes[0].focus();
-    return self.clients.openWindow('/');
+    if (clientes.length) {
+      clientes[0].postMessage({ tipo: 'hermes-agenda', url: destino });
+      return clientes[0].focus();
+    }
+    return self.clients.openWindow(destino);
   })());
 });

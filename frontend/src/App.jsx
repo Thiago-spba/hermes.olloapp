@@ -19,6 +19,7 @@ import PerfilUsuario from "./components/PerfilUsuario";
 import useChat from "./hooks/useChat";
 import useConversation from "./hooks/useConversation";
 import { checkHealth, getPerfil, listarAgenda, acaoCompromisso } from "./services/api";
+import { sincronizarPushExistente } from "./utils/pushAgenda";
 import Agenda, { AgendaPopup } from "./components/Agenda";
 
 const WelcomeScreen = ({ isDark }) => {
@@ -410,18 +411,18 @@ const App = () => {
       const r = await listarAgenda();
       const vencido = (r.vencidos || [])[0] || null;
       setCompromissoVencido((atual) => atual?.id === vencido?.id ? atual : vencido);
-      if (vencido && typeof Notification !== "undefined" && Notification.permission === "granted" && document.visibilityState !== "visible") {
-        try { new Notification("Hermes · compromisso", { body: vencido.title }); } catch {}
-      }
     } catch {}
   }, [user]);
   useEffect(() => {
     if (!user) return undefined;
+    sincronizarPushExistente();
     verificarAgenda();
     const t = setInterval(verificarAgenda, 60000);
     const voltar = () => { if (document.visibilityState === "visible") verificarAgenda(); };
     document.addEventListener("visibilitychange", voltar);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); };
+    const aoTocarPush = (e) => { if (e.data?.tipo === "hermes-agenda") verificarAgenda(); };
+    navigator.serviceWorker?.addEventListener?.("message", aoTocarPush);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); navigator.serviceWorker?.removeEventListener?.("message", aoTocarPush); };
   }, [user, verificarAgenda]);
   const responderCompromisso = async (item, acao) => {
     setCompromissoVencido(null);

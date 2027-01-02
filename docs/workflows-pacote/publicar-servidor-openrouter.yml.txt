@@ -34,6 +34,9 @@ jobs:
         env:
           HERMES_SRV: ${{ secrets.HERMES_SRV }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          HERMES_VAPID_PUBLIC_KEY: ${{ secrets.HERMES_VAPID_PUBLIC_KEY }}
+          HERMES_VAPID_PRIVATE_KEY: ${{ secrets.HERMES_VAPID_PRIVATE_KEY }}
+          HERMES_VAPID_SUBJECT: ${{ secrets.HERMES_VAPID_SUBJECT }}
         run: |
           dest=/home/ubuntu/hermes/backend
           stamp=$(date +%Y%m%d-%H%M%S)
@@ -53,6 +56,17 @@ jobs:
           else
             echo "OPENROUTER_API_KEY nao configurada no GitHub Secrets; .env do servidor mantido."
           fi
+          echo "Sincronizando VAPID do push da agenda (valores nao exibidos)..."
+          for nome in HERMES_VAPID_PUBLIC_KEY HERMES_VAPID_PRIVATE_KEY HERMES_VAPID_SUBJECT; do
+            valor="${!nome:-}"
+            if [ -n "$valor" ]; then
+              printf '%s\n' "$valor" | ssh -i ~/.ssh/hermes.key \
+                -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+                "bash $dest/scripts/atualizar-env-segredo.sh $nome $dest/.env"
+            else
+              echo "$nome nao configurada no GitHub Secrets; .env mantido."
+            fi
+          done
           echo "3/5 Instalando versoes exatas e testando..."
           ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
           cd $dest
