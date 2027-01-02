@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   INTERVALO_ATUALIZACAO_SW_MS,
+  INTERVALO_RECARGA_NOVA_VERSAO_MS,
   assinaturaMensagens,
   deveProcurarAtualizacao,
+  deveRecarregarNovaVersao,
   podeAplicarConversaAtualizada,
 } from './reabertura.js'
 
@@ -12,11 +14,20 @@ const mensagens = [
   { role: 'assistant', content: 'olá', time: '10:01' },
 ]
 
-test('atualização do app não é procurada a cada volta para a tela', () => {
+test('atualização do app é procurada ao abrir e com trava curta', () => {
   const agora = 1_800_000_000_000
   assert.equal(deveProcurarAtualizacao(null, agora), true)
   assert.equal(deveProcurarAtualizacao(agora - 1000, agora), false)
   assert.equal(deveProcurarAtualizacao(agora - INTERVALO_ATUALIZACAO_SW_MS, agora), true)
+  // Trava curta (minutos), nunca horas: publicação nova entra no mesmo dia.
+  assert.ok(INTERVALO_ATUALIZACAO_SW_MS <= 5 * 60 * 1000)
+})
+
+test('recarga de versão nova acontece uma vez, sem loop', () => {
+  const agora = 1_800_000_000_000
+  assert.equal(deveRecarregarNovaVersao(null, agora), true)
+  assert.equal(deveRecarregarNovaVersao(agora - 1000, agora), false)
+  assert.equal(deveRecarregarNovaVersao(agora - INTERVALO_RECARGA_NOVA_VERSAO_MS, agora), true)
 })
 
 test('conversa fresca só entra se a tela retomada não foi mexida', () => {
