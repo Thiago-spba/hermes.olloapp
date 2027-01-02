@@ -22,6 +22,9 @@ const Header = ({
   onToggleAjudanteMode,
   onGradeClick,
   onPerfilClick,
+  onAgendaClick,
+  anonymous = false,
+  onToggleAnonymous,
   docMode,
   onToggleDocMode,
   humanizeMode = "off",
@@ -601,6 +604,12 @@ const Header = ({
                   onChange={(v) => onToggleAulaMode?.(v)} />
                 <ChaveLigaDesliga icone="🤝" rotulo="Ajudante" descricao="Usa sua grade em todas as conversas" ligado={ajudanteMode} isDark={isDark}
                   onChange={(v) => onToggleAjudanteMode?.(v)} />
+                <ChaveLigaDesliga icone="🕶️" rotulo="Conversa anônima" descricao="Sem histórico, memória, Base ou Humanizar" ligado={anonymous} isDark={isDark}
+                  onChange={(v) => { onToggleAnonymous?.(v); setMenuOpen(false); }} />
+                <button type="button" onClick={() => { onAgendaClick?.(); setMenuOpen(false); }} className="hermes-menu-item"
+                  style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", fontSize: 13, fontWeight: 800, color: c.text }}>
+                  📆 Minha agenda
+                </button>
                 <button type="button" aria-expanded={showMore} onClick={() => setShowMore(v => !v)} className="hermes-menu-item"
                   style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, fontWeight: 800, color: c.text }}>
                   <span>••• Mais</span><span aria-hidden="true">{showMore ? "▲" : "▼"}</span>
