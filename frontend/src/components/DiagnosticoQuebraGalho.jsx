@@ -77,6 +77,17 @@ export default function DiagnosticoQuebraGalho({ isDark, onClose }) {
             ))}
 
             <section style={{ borderTop: `1px solid ${borda}`, paddingTop: 12 }}>
+              <h3 style={{ margin: "0 0 6px", fontSize: 15 }}>Segurança do guardado</h3>
+              <p style={{ margin: 0, fontSize: 13, color: muted }}>
+                Criptografia no servidor: <strong style={{ color: texto }}>{simNao(dados.segurancaDados?.configurada)}</strong>
+                {dados.segurancaDados?.invalida ? " (chave inválida no servidor)" : ""}
+                <br />
+                Protege o banco parado e cópias dele. Não é ponta a ponta: a IA escolhida
+                recebe o texto da pergunta para responder. Conversa anônima não guarda histórico.
+              </p>
+            </section>
+
+            <section style={{ borderTop: `1px solid ${borda}`, paddingTop: 12 }}>
               <h3 style={{ margin: "0 0 6px", fontSize: 15 }}>Últimos erros</h3>
               {dados.ultimosErros?.length ? (
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
