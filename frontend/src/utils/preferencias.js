@@ -4,6 +4,7 @@ export const CHAVES_PREFERENCIAS = {
   aula: "hermes-modo-aula",
   base: "hermes-base-conhecimento",
   telaAtiva: "hermes-tela-ativa",
+  vozAutomatica: "hermes-voz-automatica",
   rascunho: "hermes-rascunho",
   rolagem: "hermes-rolagem-conversa",
 };

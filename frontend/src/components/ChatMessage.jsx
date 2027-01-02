@@ -6,6 +6,8 @@ import rehypeKatex from "rehype-katex";
 import { paraTextoLimpo } from "../utils/textoLimpo";
 import { textoDaMensagem } from "../utils/mensagemTexto";
 import { saveGrade } from "../services/api";
+import { falarTexto, pararFala, mensagemErroVoz } from "../utils/voz";
+import { avisarHermes } from "../utils/avisos";
 
 // jsPDF e uma biblioteca pesada -- carregada sob demanda so quando o
 // usuario clica em baixar, em vez de inflar o bundle inicial pra todo mundo
@@ -265,25 +267,31 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
   }, []);
 
   const handleSpeak = () => {
-    if (!window.speechSynthesis) return;
     if (speaking) {
-      if (paused) window.speechSynthesis.resume();
-      else window.speechSynthesis.pause();
-    } else {
-      const u = new SpeechSynthesisUtterance(textoPuro);
-      if (window.hermesVoice) {
-        u.voice = window.hermesVoice;
-        u.lang = window.hermesVoice.lang;
-      } else u.lang = "pt-BR";
-      u.rate = window.hermesRate || 1.1;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
+      if (paused) window.speechSynthesis?.resume();
+      else window.speechSynthesis?.pause();
+      return;
+    }
+    // Texto limpo e em pedaços curtos: fala longa única para no Android.
+    const r = falarTexto(paraTextoLimpo(textoPuro), {
+      voz: window.hermesVoice || null,
+      velocidade: window.hermesRate || 1.1,
+      onInicio: () => setSpeaking(true),
+      onFim: () => { setSpeaking(false); setPaused(false); },
+      onErro: (codigo) => {
+        setSpeaking(false); setPaused(false);
+        avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz(codigo) });
+      },
+    });
+    if (!r.ok && r.erro === "sem-suporte") {
+      avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz("sem-suporte") });
     }
   };
 
   const handleStop = (e) => {
     e.stopPropagation();
-    window.speechSynthesis?.cancel();
+    pararFala();
+    setSpeaking(false); setPaused(false);
   };
 
   return (
@@ -540,7 +548,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                           : "#7aada0",
                     }}
                   >
-                    {speaking ? (paused ? "▶" : "⏸") : "🔊"}
+                    {speaking ? (paused ? "▶ Continuar" : "⏸ Pausar") : "🔊 Ouvir"}
                   </button>
                   <button
                     onClick={() => handleExportPdf(message)}

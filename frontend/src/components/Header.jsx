@@ -3,6 +3,7 @@ import { numeroSeguro } from "../utils/dadosAntigos";
 import { avisarHermes } from "../utils/avisos";
 import ChaveLigaDesliga from "./ChaveLigaDesliga";
 import { CHAVES_PREFERENCIAS, lerBooleano, salvarBooleano } from "../utils/preferencias";
+import { escolherVozPtBr, falarTexto, desbloquearVoz, mensagemErroVoz } from "../utils/voz";
 
 const Header = ({
   isConnected,
@@ -29,6 +30,8 @@ const Header = ({
   onToggleDocMode,
   humanizeMode = "off",
   onChangeHumanizeMode,
+  vozAutomatica = false,
+  onToggleVozAutomatica,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [voices, setVoices] = useState([]);
@@ -67,21 +70,20 @@ const Header = ({
     if (!synth?.getVoices) return;
     const load = () => {
       const all = synth.getVoices();
-      if (all.length === 0 || loadedRef.current) return;
-      loadedRef.current = true;
+      if (all.length === 0) return;
       const ptVoices = all.filter((v) => v.lang.startsWith("pt"));
       const list = ptVoices.length > 0 ? ptVoices : all;
       setVoices(list);
-      const saved = localStorage.getItem("hermes-voice");
-      const found = saved ? all.find((v) => v.name === saved) : null;
-      const female = list.find((v) =>
-        /female|feminina|francisca|vitoria|luciana/i.test(v.name),
-      );
-      const chosen = found || female || list[0];
-      if (chosen) {
-        setSelectedVoice(chosen);
-        window.hermesVoice = chosen;
-        localStorage.setItem("hermes-voice", chosen.name);
+      // Vozes chegam aos poucos no Android: atualiza a lista sempre, mas só
+      // troca a escolhida se ela ainda não existir neste aparelho.
+      if (!loadedRef.current || !all.some((v) => v.name === window.hermesVoice?.name)) {
+        loadedRef.current = true;
+        const chosen = escolherVozPtBr(all, localStorage.getItem("hermes-voice"));
+        if (chosen) {
+          setSelectedVoice(chosen);
+          window.hermesVoice = chosen;
+          localStorage.setItem("hermes-voice", chosen.name);
+        }
       }
     };
     load();
@@ -96,13 +98,28 @@ const Header = ({
     window.hermesVoice = voice;
     localStorage.setItem("hermes-voice", voice.name);
     setShowVoices(false);
-    if (!window.speechSynthesis) return;
-    const u = new SpeechSynthesisUtterance("Olá, sou o Hermes!");
-    u.voice = voice;
-    u.lang = voice.lang;
-    u.rate = rate;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    testarVoz(voice);
+  };
+
+  const testarVoz = (voice = selectedVoice) => {
+    desbloquearVoz();
+    const r = falarTexto("Olá, sou o Hermes. A voz está funcionando.", {
+      voz: voice || window.hermesVoice || null,
+      velocidade: rate,
+      onErro: (codigo) => avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz(codigo) }),
+    });
+    if (!r.ok && r.erro === "sem-suporte") {
+      avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz("sem-suporte") });
+    }
+  };
+
+  const alternarVozAutomatica = (ligar) => {
+    if (ligar) {
+      // Toque do usuário destrava a voz; sem isso o Android bloqueia em silêncio.
+      desbloquearVoz();
+      testarVoz();
+    }
+    onToggleVozAutomatica?.(ligar);
   };
 
   const pedirTelaAtiva = async () => {
@@ -722,6 +739,12 @@ const Header = ({
                   </div>
                 </div>
 
+                <ChaveLigaDesliga icone="🔊" rotulo="Hermes fala as respostas" descricao="Lê em voz alta cada resposta nova" ligado={vozAutomatica} isDark={isDark} onChange={alternarVozAutomatica} />
+                <div style={{ padding: "8px 16px", borderBottom: `1px solid ${c.border}` }}>
+                  <button onClick={() => testarVoz()} style={{ width: "100%", minHeight: "44px", borderRadius: "10px", cursor: "pointer", fontSize: "13px", fontWeight: "700", backgroundColor: isDark ? "#0d2e1f" : "#e0f5ef", border: `1px solid ${c.border}`, color: c.text }}>
+                    🔊 Testar voz
+                  </button>
+                </div>
                 {/* Voz */}
                 <div style={{ borderBottom: `1px solid ${c.border}` }}>
                   <button
@@ -784,7 +807,7 @@ const Header = ({
                             color: c.sub,
                           }}
                         >
-                          Nenhuma voz disponível
+                          Nenhuma voz encontrada. Instale a voz em português nas configurações do Android.
                         </div>
                       ) : (
                         voices.map((v) => (
