@@ -12,6 +12,10 @@ export const VOZ_TTS_PADRAO = "Sulafat"
 export const ESTILO_TTS = "natural Brazilian Portuguese, warm and clear, conversational pace"
 export const MAX_CARACTERES_VOZ = 8000
 const MAX_PEDACO = 1600
+// Trechos gerados ao mesmo tempo: resposta longa não espera um trecho por vez.
+// Teto baixo para não estourar o limite de requisições simultâneas do provedor;
+// se der limite (429) no paralelo, os trechos que falharam são refeitos em série.
+export const CONCORRENCIA_PEDACOS_VOZ = 3
 const SAMPLE_RATE = 24000
 const TIMEOUT_MS = 60000
 // Cache em memória do servidor, separado por usuário: ouvir a mesma resposta
@@ -72,7 +76,7 @@ export function prepararTextoVoz(textoBruto) {
     .trim()
 }
 
-// Pedaços por frase/parágrafo: resposta longa vira chamadas seguidas e o PCM
+// Pedaços por frase/parágrafo: resposta longa vira chamadas paralelas e o PCM
 // é juntado num WAV só, sem cortar palavra no meio.
 export function dividirTextoVoz(textoLimpo, max = MAX_PEDACO) {
   const frases = String(textoLimpo || "").match(/[^.!?…\n]+[.!?…]+["”)]?\s*|[^.!?…\n]+(?:\n+|$)/g) || []
@@ -181,6 +185,41 @@ async function gerarPedacoPcm(pedaco, { chave, modelo, voz, fetchImpl, timeoutMs
   return pcm
 }
 
+// Gera os trechos em paralelo (teto CONCORRENCIA_PEDACOS_VOZ), guardando cada
+// PCM na sua posição para o WAV sair na ordem do texto mesmo se um trecho
+// terminar antes do anterior. Se o provedor responder limite (429) no
+// paralelo, só os trechos que falharam por limite são refeitos em série, um
+// por vez; se a série também der limite, o erro LIMITE sobe como antes.
+// Qualquer outro erro (chave, tempo, provedor) sobe sem nova tentativa.
+async function gerarPedacosPcm(pedacos, opcoes) {
+  const pcms = new Array(pedacos.length)
+  const falhas = []
+  let proximo = 0
+  const trabalhador = async () => {
+    while (proximo < pedacos.length) {
+      const indice = proximo
+      proximo += 1
+      try {
+        pcms[indice] = await gerarPedacoPcm(pedacos[indice], opcoes)
+      } catch (e) {
+        falhas.push({ indice, erro: e })
+      }
+    }
+  }
+  const trabalhadores = Math.min(CONCORRENCIA_PEDACOS_VOZ, pedacos.length)
+  await Promise.all(Array.from({ length: trabalhadores }, () => trabalhador()))
+  if (!falhas.length) return pcms
+  const outraFalha = falhas.find((f) => f.erro?.code !== "LIMITE")
+  if (outraFalha) throw outraFalha.erro
+  // Um trecho só já foi em série: repetir não muda nada.
+  if (pedacos.length === 1) throw falhas[0].erro
+  falhas.sort((a, b) => a.indice - b.indice)
+  for (const { indice } of falhas) {
+    pcms[indice] = await gerarPedacoPcm(pedacos[indice], opcoes)
+  }
+  return pcms
+}
+
 const cache = new Map() // chaveHash -> { wav, bytes, expira }
 let cacheBytes = 0
 const emAndamento = new Map() // chaveHash -> Promise (clique duplo não gera duas vezes)
@@ -247,10 +286,7 @@ export async function gerarAudioVoz(textoBruto, {
     simultaneasPorUsuario.set(usuarioId, (simultaneasPorUsuario.get(usuarioId) || 0) + 1)
     try {
       const pedacos = dividirTextoVoz(textoLimpo)
-      const pcms = []
-      for (const pedaco of pedacos) {
-        pcms.push(await gerarPedacoPcm(pedaco, { chave, modelo, voz, fetchImpl, timeoutMs }))
-      }
+      const pcms = await gerarPedacosPcm(pedacos, { chave, modelo, voz, fetchImpl, timeoutMs })
       const wav = pcmParaWav(Buffer.concat(pcms))
       guardarCache(chaveHash, wav, agora)
       return wav
