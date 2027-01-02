@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-const AudioPreview = ({ audio, onRemove, isDark }) => {
+const AudioPreview = ({ audio, onRemove, onRetry, retryDisabled, isDark }) => {
   const audioRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -29,6 +29,11 @@ const AudioPreview = ({ audio, onRemove, isDark }) => {
       <button onClick={togglePlay} style={{ ...styles.playButton, backgroundColor: isDark ? "#143d2e" : "#b0ddd4", color: isDark ? "#00e5ff" : "#0099bb" }}>
         {isPlaying ? "⏸" : "▶"}
       </button>
+      {onRetry && (
+        <button onClick={onRetry} disabled={retryDisabled} style={{ ...styles.retryButton, opacity: retryDisabled ? 0.5 : 1 }}>
+          Transcrever de novo
+        </button>
+      )}
       <audio ref={audioRef} src={audio.data} onEnded={() => setIsPlaying(false)} style={{ display: "none" }} />
       <button onClick={onRemove} style={{ ...styles.removeButton, color: isDark ? "#7aada0" : "#2a6b5a" }}>✕</button>
     </div>
@@ -42,6 +47,7 @@ const styles = {
   name: { fontSize: "12px", fontWeight: "500", transition: "color 0.3s ease" },
   duration: { fontSize: "10px", color: "#7aada0", fontFamily: "monospace" },
   playButton: { border: "none", borderRadius: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", cursor: "pointer", flexShrink: 0 },
+  retryButton: { border: "1px solid #00c896", backgroundColor: "transparent", color: "#00a37e", borderRadius: "999px", padding: "6px 10px", fontSize: "12px", fontWeight: "600", cursor: "pointer", flexShrink: 0, minHeight: "36px" },
   removeButton: { backgroundColor: "transparent", border: "none", fontSize: "14px", cursor: "pointer", padding: "2px 6px", borderRadius: "4px", flexShrink: 0 },
 };
 
