@@ -7,6 +7,7 @@ import {
 export const createConversation = async (userId) => {
   const ref = await addDoc(collection(db, 'conversations', userId, 'chats'), {
     title: 'Nova conversa',
+    titleSource: 'auto',
     messages: [],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -18,20 +19,20 @@ export const createConversation = async (userId) => {
 export const saveMessages = async (userId, conversationId, messages) => {
   const ref = doc(db, 'conversations', userId, 'chats', conversationId)
   await setDoc(ref, {
-    messages: messages.map(m => ({ role: m.role, content: m.content, time: m.time })),
+    messages: messages.map(m => ({ role: m.role, content: m.content, time: m.time, ...(m.modelKey ? { modelKey: m.modelKey } : {}) })),
     updatedAt: serverTimestamp(),
   }, { merge: true })
 }
 
-export const finishConversation = async (userId, conversationId, title) => {
+export const finishConversation = async (userId, conversationId, title, titleSource) => {
   const ref = doc(db, 'conversations', userId, 'chats', conversationId)
-  await setDoc(ref, { title, finished: true, updatedAt: serverTimestamp() }, { merge: true })
+  await setDoc(ref, { title, ...(titleSource ? { titleSource } : {}), finished: true, updatedAt: serverTimestamp() }, { merge: true })
 }
 
 // Atualiza so o titulo (resumo do assunto), sem encerrar a conversa.
-export const updateConversationTitle = async (userId, conversationId, title) => {
+export const updateConversationTitle = async (userId, conversationId, title, titleSource) => {
   const ref = doc(db, 'conversations', userId, 'chats', conversationId)
-  await setDoc(ref, { title, updatedAt: serverTimestamp() }, { merge: true })
+  await setDoc(ref, { title, ...(titleSource ? { titleSource } : {}), updatedAt: serverTimestamp() }, { merge: true })
 }
 
 export const deleteConversation = async (userId, conversationId) => {
@@ -51,9 +52,8 @@ export const getConversations = async (userId) => {
 }
 
 export const getConversation = async (userId, conversationId) => {
-  const snapshot = await getDocs(collection(db, 'conversations', userId, 'chats'))
-  const found = snapshot.docs.find(d => d.id === conversationId)
-  return found ? { id: found.id, ...found.data() } : null
+  const snapshot = await getDoc(doc(db, 'conversations', userId, 'chats', conversationId))
+  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null
 }
 
 // ============ PROJETOS ============
