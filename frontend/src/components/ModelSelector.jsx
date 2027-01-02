@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MODELS, API_URL } from "../services/api";
+import { CSS_ESTILO_C } from "../utils/estiloC";
 
 
 // Nome fixo: alternar Quebra-Galho/Estagiario parecia troca de IA sozinha.
@@ -63,43 +64,23 @@ const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
     <div style={{ position: "relative" }}>
       {/* Modal de senha */}
       {showPasswordModal && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 500,
-            backgroundColor: "rgba(0,0,0,0.7)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: isDark ? "#0d2e1f" : "#ffffff",
-              border: `1px solid ${isDark ? "#143d2e" : "#b0ddd4"}`,
-              borderRadius: "16px",
-              padding: "24px",
-              width: "280px",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-            }}
-          >
+        <div className="hermes-c-overlay" role="dialog" aria-modal="true" aria-label="Senha do Supremo">
+          <style>{CSS_ESTILO_C}</style>
+          <div className="hermes-c-card" style={{ width: "min(360px,100%)" }}>
             <div style={{ textAlign: "center", marginBottom: "16px" }}>
               <div style={{ fontSize: "32px", marginBottom: "8px" }}>👑</div>
               <div
                 style={{
                   fontSize: "15px",
                   fontWeight: "700",
-                  color: isDark ? "#e0f5f0" : "#071a14",
-                }}
+                  }}
               >
                 Thiago Supremo
               </div>
               <div
                 style={{
                   fontSize: "11px",
-                  color: isDark ? "#7aada0" : "#2a6b5a",
-                  marginTop: "4px",
+                  marginTop: "4px", opacity: .8,
                 }}
               >
                 Digite a senha para ativar
@@ -116,17 +97,8 @@ const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
                 onKeyDown={(e) => e.key === "Enter" && handlePasswordConfirm()}
                 placeholder="Senha"
                 autoFocus
-                style={{
-                  width: "100%",
-                  padding: "10px 36px 10px 12px",
-                  borderRadius: "8px",
-                  border: `1px solid ${passwordError ? "#ff4455" : isDark ? "#143d2e" : "#b0ddd4"}`,
-                  backgroundColor: isDark ? "#071a14" : "#f0faf7",
-                  color: isDark ? "#e0f5f0" : "#071a14",
-                  fontSize: "14px",
-                  outline: "none",
-                  boxSizing: "border-box",
-                }}
+                className="hermes-c-input"
+                style={{ paddingRight: "42px", borderColor: passwordError ? "#ff3d81" : undefined }}
               />
               <button
                 type="button"
@@ -163,38 +135,19 @@ const ModelSelector = ({ selectedModel, onModelChange, isDark }) => {
             )}
             <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
               <button
+                type="button" className="hermes-c-btn" style={{ flex: 1 }}
                 onClick={() => {
                   setShowPasswordModal(false);
                   setPassword("");
                   setPasswordError(false);
                   setShowPassword(false);
                 }}
-                style={{
-                  flex: 1,
-                  padding: "10px",
-                  borderRadius: "8px",
-                  backgroundColor: "transparent",
-                  border: `1px solid ${isDark ? "#143d2e" : "#b0ddd4"}`,
-                  color: isDark ? "#7aada0" : "#2a6b5a",
-                  cursor: "pointer",
-                  fontSize: "13px",
-                }}
               >
                 Cancelar
               </button>
               <button
+                type="button" className="hermes-c-btn hermes-c-primary" style={{ flex: 1 }}
                 onClick={handlePasswordConfirm}
-                style={{
-                  flex: 1,
-                  padding: "10px",
-                  borderRadius: "8px",
-                  backgroundColor: "#00e5ff",
-                  border: "none",
-                  color: "#071a14",
-                  fontWeight: "700",
-                  cursor: "pointer",
-                  fontSize: "13px",
-                }}
               >
                 Confirmar
               </button>

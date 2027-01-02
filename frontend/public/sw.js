@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hermes-ai-v3-etapa1';
+const CACHE_NAME = 'hermes-ai-v4-etapa2';
 const ASSETS = ['/', '/index.html', '/favicon-96x96.png', '/apple-touch-icon.png',
   '/web-app-manifest-192x192.png', '/web-app-manifest-512x512.png', '/site.webmanifest'];
 
@@ -46,5 +46,15 @@ self.addEventListener('fetch', (event) => {
     const atualizar = fetch(request).then((r) => guardar(request, r)).catch(() => guardado);
     if (guardado) { event.waitUntil(atualizar); return guardado; }
     return atualizar;
+  })());
+});
+
+// Notificação de compromisso (app aberto/em segundo plano): tocar abre o Hermes.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (clientes.length) return clientes[0].focus();
+    return self.clients.openWindow('/');
   })());
 });
