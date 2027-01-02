@@ -59,3 +59,15 @@ Testes automáticos de backend e frontend + build antes de publicar; depois
 de publicar, reteste em produção item a item (funcionou / não funcionou /
 falta testar), sem apagar conversa real e sem gastar IA paga além de
 perguntas curtas combinadas.
+
+### Bloqueio atual de ativação
+O GitHub App usado pela Luzi não tem permissão `workflows`, então ele não
+consegue alterar `.github/workflows/publicar-servidor.yml` (erro 403 exato:
+"refusing to allow a GitHub App to create or update workflow ... without
+`workflows` permission"). O workflow completo e testado sintaticamente está
+em `docs/workflows-pacote/publicar-servidor-openrouter.yml.txt`. Para ativar,
+Thiago precisa mover/copiar esse conteúdo para
+`.github/workflows/publicar-servidor.yml` na interface autenticada do GitHub
+(ou conceder a permissão Workflows ao App), criar o segredo
+`OPENROUTER_API_KEY` e só então aprovar a publicação do servidor. Até lá, o
+script e a documentação ficam prontos, mas a sincronização não está ativa.
