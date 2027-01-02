@@ -10,6 +10,7 @@ import ConversationList from "./components/ConversationList";
 import ModelSelector from "./components/ModelSelector";
 import PrivacyCard from "./components/PrivacyCard";
 import { modoHumanizarValido } from "./utils/humanizar";
+import { CHAVES_PREFERENCIAS, lerBooleano, modosSemConflito, salvarBooleano } from "./utils/preferencias";
 import ProjectsModal from "./components/ProjectsModal";
 import KnowledgePanel from "./components/KnowledgePanel";
 import NotebookPanel from "./components/NotebookPanel";
@@ -175,9 +176,17 @@ const App = () => {
   const [showProjects, setShowProjects] = useState(false);
   const [showKnowledge, setShowKnowledge] = useState(false);
   const [showNotebook, setShowNotebook] = useState(false);
-  const [studyMode, setStudyMode] = useState(false);
-  const [aulaMode, setAulaMode] = useState(false);
-  const [ajudanteMode, setAjudanteMode] = useState(false);
+  const modosIniciais = modosSemConflito({
+    estudo: lerBooleano(localStorage, CHAVES_PREFERENCIAS.estudo),
+    aula: lerBooleano(localStorage, CHAVES_PREFERENCIAS.aula),
+    ajudante: lerBooleano(localStorage, CHAVES_PREFERENCIAS.ajudante),
+  });
+  const [studyMode, setStudyMode] = useState(modosIniciais.estudo);
+  const [aulaMode, setAulaMode] = useState(modosIniciais.aula);
+  const [ajudanteMode, setAjudanteMode] = useState(modosIniciais.ajudante);
+  useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.estudo, studyMode); }, [studyMode]);
+  useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.aula, aulaMode); }, [aulaMode]);
+  useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.ajudante, ajudanteMode); }, [ajudanteMode]);
   const [showGrade, setShowGrade] = useState(false);
   const [showPerfil, setShowPerfil] = useState(false);
   const fecharPerfil = () => {
@@ -278,6 +287,7 @@ const App = () => {
     }, 3000);
     const c = mainRef.current;
     if (c) {
+      try { localStorage.setItem(CHAVES_PREFERENCIAS.rolagem, String(Math.round(c.scrollTop))); } catch {}
       setShowScrollTop(c.scrollTop > 260);
       const distanceFromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
       setShowScrollDown(distanceFromBottom > 260);
@@ -340,7 +350,12 @@ const App = () => {
           (m) => m.role === "assistant",
         ).length;
         loadMessages(conv.messages);
-        scrollToBottomInstant();
+        const rolagemSalva = Number(localStorage.getItem(CHAVES_PREFERENCIAS.rolagem));
+        if (Number.isFinite(rolagemSalva) && rolagemSalva > 0) {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (mainRef.current) mainRef.current.scrollTop = rolagemSalva;
+          }));
+        } else scrollToBottomInstant();
       }
     };
     load();
