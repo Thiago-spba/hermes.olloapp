@@ -33,7 +33,6 @@ const Header = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [wakeLock, setWakeLock] = useState(false);
   const [querTelaAtiva, setQuerTelaAtiva] = useState(() => lerBooleano(localStorage, CHAVES_PREFERENCIAS.telaAtiva));
-  const [showMore, setShowMore] = useState(false);
   const [activeSection, setActiveSection] = useState(null);
   const [showStudyCard, setShowStudyCard] = useState(false); // ✅ ADICIONADO
   const [fontSize, setFontSize] = useState(() => Math.round(numeroSeguro(localStorage.getItem("hermes-fontsize"), 15, 12, 22)));
@@ -545,11 +544,6 @@ const Header = ({
                   style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", fontSize: 13, fontWeight: 800, color: c.text }}>
                   📆 Minha agenda
                 </button>
-                <button type="button" aria-expanded={showMore} onClick={() => setShowMore(v => !v)} className="hermes-menu-item"
-                  style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, fontWeight: 800, color: c.text }}>
-                  <span>••• Mais</span><span aria-hidden="true">{showMore ? "▲" : "▼"}</span>
-                </button>
-                {showMore && (<>
                 {/* Minha grade — cadastro da grade de aulas do usuario */}
                 <button
                   onClick={() => {
@@ -600,7 +594,6 @@ const Header = ({
                   <span>Meu perfil</span>
                 </button>
 
-                </>)}
                 <ChaveLigaDesliga icone="📄" rotulo="Modo Documento" descricao="Conversa como página para PDF" ligado={docMode} isDark={isDark}
                   onChange={() => onToggleDocMode?.()} />
                 {/* Tamanho de fonte */}
