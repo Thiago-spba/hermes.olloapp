@@ -204,6 +204,23 @@ const OPCOES_IMAGEM = [
   ["thiago-doutor", "🎓 Thiago Doutor", "imagem usa crédito"],
 ];
 
+
+// Ícones das ações da resposta: só o desenho, nome fica no title/aria.
+const IconeAcao = ({ tipo }) => {
+  const comum = { width: 23, height: 23, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true };
+  if (tipo === "copiar") return (<svg {...comum}><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>);
+  if (tipo === "copiado" || tipo === "grade-salva") return (<svg {...comum}><path d="M4 12.5 9.5 18 20 6.5" /></svg>);
+  if (tipo === "ouvir") return (<svg {...comum}><path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke="none" /><path d="M15 9.5a4 4 0 0 1 0 5" /><path d="M17.5 7a7.5 7.5 0 0 1 0 10" /></svg>);
+  if (tipo === "pausar") return (<svg {...comum}><path d="M8 5v14M16 5v14" strokeWidth={2.6} /></svg>);
+  if (tipo === "continuar") return (<svg {...comum}><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none" /></svg>);
+  if (tipo === "parar") return (<svg {...comum}><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" /></svg>);
+  if (tipo === "gerando") return (<svg {...comum}><circle cx="12" cy="12" r="8.5" strokeOpacity="0.25" /><path d="M20.5 12a8.5 8.5 0 0 0-8.5-8.5"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite" /></path></svg>);
+  if (tipo === "pdf") return (<svg {...comum}><path d="M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v4h4" /><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5" /></svg>);
+  if (tipo === "grade") return (<svg {...comum}><rect x="3.5" y="5" width="17" height="16" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>);
+  if (tipo === "erro") return (<svg {...comum}><path d="M6 6l12 12M18 6L6 18" /></svg>);
+  return null;
+};
+
 const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = false, podeEscolher = false, onEscolherIA }) => {
   // content antigo pode nao ser string (array/objeto): normaliza antes de
   // includes/match/replace, senao a conversa retomada derruba a tela inteira.
@@ -455,6 +472,8 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                flexWrap: "wrap",
+                gap: "6px 10px",
                 marginTop: "4px",
               }}
             >
@@ -486,44 +505,63 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                 )}
               </div>
               {!isError && message.content && (
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
+                <div
+                  role="group"
+                  aria-label="Ações da resposta"
+                  style={{
+                    display: "flex",
+                    marginLeft: "auto",
+                    background: docMode ? "#ffffff" : isDark ? "rgba(7,26,20,0.55)" : "#ffffff",
+                    border: `1px solid ${docMode ? "#cccccc" : isDark ? "#1f5a45" : "#cfe6e0"}`,
+                    borderRadius: "15px",
+                    overflow: "hidden",
+                    boxShadow: "0 3px 10px rgba(13,90,80,0.08)",
+                  }}
+                >
                   <button
                     onClick={handleCopyMsg}
-                    title="Copiar mensagem"
-                    aria-label="Copiar mensagem"
-                    style={{ ...styles.acaoChat, background: copiedMsg ? "#00e5aa" : "transparent", borderColor: copiedMsg ? "#00e5aa" : isDark ? "#1f5a45" : "#9fd3c6", color: copiedMsg ? "#071a14" : isDark ? "#00e5aa" : "#007a55" }}
+                    title={copiedMsg ? "Copiado" : "Copiar resposta"}
+                    aria-label={copiedMsg ? "Resposta copiada" : "Copiar resposta"}
+                    style={{ ...styles.acaoChat, background: copiedMsg ? "#00e5aa" : "transparent", color: copiedMsg ? "#071a14" : isDark ? "#00e5aa" : "#0d6e63" }}
                   >
-                    {copiedMsg ? "✓ Copiado" : "📋 Copiar"}
+                    <IconeAcao tipo={copiedMsg ? "copiado" : "copiar"} />
                   </button>
                   {ajudanteMode && !isUser && !docMode && (
                     <button
                       onClick={handleSalvarGrade}
-                      title="Guarda esta resposta como a sua grade de aulas (substitui a anterior)"
+                      title="Salvar como minha grade"
                       aria-label="Salvar como minha grade"
-                      style={{ ...styles.acaoChat, background: gradeEstado === "salva" ? "#00e5aa" : "transparent", borderColor: gradeEstado === "erro" ? "#e5484d" : isDark ? "#1f5a45" : "#9fd3c6", color: gradeEstado === "salva" ? "#071a14" : gradeEstado === "erro" ? "#e5484d" : isDark ? "#00e5aa" : "#007a55" }}
+                      style={{ ...styles.acaoChat, ...styles.acaoChatDivisor(isDark, docMode), background: gradeEstado === "salva" ? "#00e5aa" : "transparent", color: gradeEstado === "salva" ? "#071a14" : gradeEstado === "erro" ? "#e5484d" : isDark ? "#00e5aa" : "#0d6e63" }}
                     >
-                      {gradeEstado === "salvando" ? "Salvando..." : gradeEstado === "salva" ? "Grade salva" : gradeEstado === "erro" ? "Erro ao salvar" : "📅 Salvar como minha grade"}
+                      <IconeAcao tipo={gradeEstado === "salva" ? "grade-salva" : gradeEstado === "erro" ? "erro" : gradeEstado === "salvando" ? "gerando" : "grade"} />
                     </button>
-                  )}
-                  {!isUser && (speaking || gerandoVoz) && (
-                    <button onClick={handleStop} title="Parar a leitura" aria-label="Parar a leitura" style={{ ...styles.acaoChat, background: "transparent", borderColor: "#ff4455", color: "#ff4455" }}>⏹ Parar</button>
                   )}
                   {!isUser && (<>
                   <button
                     onClick={handleSpeak}
-                    title={gerandoVoz ? "Gerando a voz no servidor" : speaking ? (paused ? "Retomar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
-                    aria-label={gerandoVoz ? "Gerando a voz" : speaking ? (paused ? "Continuar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
-                    style={{ ...styles.acaoChat, background: speaking ? (isDark ? "#143d2e" : "#ccede5") : "transparent", borderColor: isDark ? "#00e5aa" : "#007a55", color: speaking ? (paused ? "#ffaa00" : "#00e5aa") : isDark ? "#00e5aa" : "#007a55" }}
+                    title={gerandoVoz ? "Gerando a voz no servidor" : speaking ? (paused ? "Continuar a leitura" : "Pausar a leitura") : "Ouvir resposta"}
+                    aria-label={gerandoVoz ? "Gerando a voz" : speaking ? (paused ? "Continuar a leitura" : "Pausar a leitura") : "Ouvir resposta"}
+                    style={{ ...styles.acaoChat, ...styles.acaoChatDivisor(isDark, docMode), background: "linear-gradient(135deg,#0aa58c,#0782c8)", color: "#ffffff" }}
                   >
-                    {gerandoVoz ? "⏳ Gerando voz..." : speaking ? (paused ? "▶ Continuar" : "⏸ Pausar") : "🔊 Ouvir"}
+                    <IconeAcao tipo={gerandoVoz ? "gerando" : speaking ? (paused ? "continuar" : "pausar") : "ouvir"} />
                   </button>
+                  {(speaking || gerandoVoz) && (
+                    <button
+                      onClick={handleStop}
+                      title="Parar a leitura"
+                      aria-label="Parar a leitura"
+                      style={{ ...styles.acaoChat, ...styles.acaoChatDivisor(isDark, docMode), background: "transparent", color: "#ff4455" }}
+                    >
+                      <IconeAcao tipo="parar" />
+                    </button>
+                  )}
                   <button
                     onClick={() => handleExportPdf(message)}
-                    title="Baixar esta resposta em PDF"
-                    aria-label="Baixar esta resposta em PDF"
-                    style={{ ...styles.acaoChat, background: "transparent", borderColor: isDark ? "#1f5a45" : "#9fd3c6", color: isDark ? "#00e5aa" : "#007a55" }}
+                    title="Baixar PDF"
+                    aria-label="Baixar PDF"
+                    style={{ ...styles.acaoChat, ...styles.acaoChatDivisor(isDark, docMode), background: "transparent", color: isDark ? "#00e5aa" : "#0d6e63" }}
                   >
-                    📄 PDF
+                    <IconeAcao tipo="pdf" />
                   </button>
                   </>)}
                 </div>
@@ -539,23 +577,22 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
 ChatMessage.displayName = "ChatMessage";
 
 const styles = {
-  // Ações da resposta (Copiar/Ouvir/PDF): alvo de toque grande no celular.
+  // Ações da resposta (Copiar/Ouvir/PDF): só ícones lado a lado numa
+  // barra segmentada, alvo de toque grande no celular.
   acaoChat: {
-    minWidth: "48px",
-    minHeight: "48px",
-    padding: "10px 16px",
-    borderRadius: "12px",
-    border: "1px solid",
+    width: "58px",
+    height: "54px",
+    padding: 0,
+    border: "none",
     cursor: "pointer",
-    fontSize: "15px",
-    fontWeight: "600",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "6px",
+    display: "grid",
+    placeItems: "center",
     touchAction: "manipulation",
     WebkitTapHighlightColor: "transparent",
   },
+  acaoChatDivisor: (isDark, docMode) => ({
+    borderLeft: `1px solid ${docMode ? "#e2e2e2" : isDark ? "#1f5a45" : "#e2f0ec"}`,
+  }),
   wrapper: {
     display: "flex",
     alignItems: "flex-end",
