@@ -17,7 +17,7 @@ const WELCOME_MESSAGE = {
 // Garante que content do histórico é sempre string — nunca array
 const toHistoryString = textoDaMensagem;
 
-const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudanteMode = false) => {
+const useChat = (studyMode = false, humanizeMode = "off", aulaMode = false, ajudanteMode = false) => {
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [isLoading, setIsLoading] = useState(false);
   const [history, setHistory] = useState([]);
@@ -124,7 +124,7 @@ const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudante
         studyMode,
         useRAG,
         activeProject?.context || "",
-        humanize,
+        humanizeMode,
         aulaMode,
         ajudanteMode
       );
@@ -157,7 +157,7 @@ const useChat = (studyMode = false, humanize = false, aulaMode = false, ajudante
     } finally {
       setIsLoading(false);
     }
-  }, [history, selectedModel, studyMode, humanize, aulaMode, ajudanteMode]);
+  }, [history, selectedModel, studyMode, humanizeMode, aulaMode, ajudanteMode]);
 
   const clearChat = useCallback(() => {
     setMessages([WELCOME_MESSAGE]);
