@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import dotenv from 'dotenv'
+import { criptografarTexto, descriptografarTexto, valorParaGravar, estadoCriptografia } from './criptografia.js'
 
 dotenv.config()
 
@@ -111,21 +112,60 @@ export const initDatabase = () => {
     )
   `)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_compromissos_user ON compromissos(user_id, starts_at)`)
+  migrarCriptografia()
   console.log('✅ Banco de dados inicializado.')
+}
+
+// Etapa 3: campos sensiveis guardados cifrados quando a chave do dono
+// esta no servidor. Contexto amarra usuario+campo (trocar de linha nao abre).
+const ctx = (userId, campo) => `${userId}:${campo}`
+const gravar = (userId, campo, valor) => valorParaGravar(valor, ctx(userId, campo))
+const abrir = (userId, campo, valor) => descriptografarTexto(valor, ctx(userId, campo))
+export const estadoSegurancaDados = () => estadoCriptografia()
+
+// Migracao sem perda: numa transacao, cada campo antigo em texto vira
+// cifrado; com chave antiga configurada, regrava com a atual. Se algo
+// falhar (ex.: chave errada), a transacao volta e nada fica pela metade.
+const CAMPOS_CIFRADOS = [
+  ['conversations', 'content'],
+  ['pdf_context', 'filename'], ['pdf_context', 'content'], ['pdf_context', 'chunks'],
+  ['user_memory', 'value'],
+  ['knowledge_base', 'filename'], ['knowledge_base', 'content'], ['knowledge_base', 'chunks'],
+  ['knowledge_chunks', 'filename'], ['knowledge_chunks', 'text'], ['knowledge_chunks', 'embedding'],
+  ['ajudante_grade', 'grade'],
+  ['perfil_usuario', 'perfil'],
+  ['compromissos', 'title'],
+]
+const migrarCriptografia = () => {
+  if (!estadoCriptografia().configurada) return { migrados: 0 }
+  let migrados = 0
+  const migrar = db.transaction(() => {
+    for (const [tabela, campo] of CAMPOS_CIFRADOS) {
+      const linhas = db.prepare(`SELECT rowid AS _rowid, user_id, ${campo} AS valor FROM ${tabela} WHERE ${campo} IS NOT NULL`).all()
+      const atualizar = db.prepare(`UPDATE ${tabela} SET ${campo} = ? WHERE rowid = ?`)
+      for (const linha of linhas) {
+        const novo = gravar(linha.user_id, `${tabela}.${campo}`, linha.valor)
+        if (novo !== linha.valor) { atualizar.run(novo, linha._rowid); migrados++ }
+      }
+    }
+  })
+  migrar()
+  if (migrados) console.log(`🔐 Criptografia do guardado: ${migrados} campo(s) migrado(s).`)
+  return { migrados }
 }
 
 // Perfil: como cada usuario quer ser atendido (um por usuario, uid do Firebase)
 export const getPerfil = (userId) => {
   const row = db.prepare(`SELECT perfil FROM perfil_usuario WHERE user_id = ?`).get(userId)
   if (!row) return null
-  try { return JSON.parse(row.perfil) } catch { return null }
+  try { return JSON.parse(abrir(userId, 'perfil_usuario.perfil', row.perfil)) } catch { return null }
 }
 
 export const savePerfil = (userId, perfil) => {
   return db.prepare(`
     INSERT INTO perfil_usuario (user_id, perfil, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT(user_id) DO UPDATE SET perfil = excluded.perfil, updated_at = CURRENT_TIMESTAMP
-  `).run(userId, JSON.stringify(perfil))
+  `).run(userId, gravar(userId, 'perfil_usuario.perfil', JSON.stringify(perfil)))
 }
 
 export const deletePerfil = (userId) => {
@@ -135,19 +175,19 @@ export const deletePerfil = (userId) => {
 // Ajudante: a grade de aulas e UMA por usuario (user_id = uid do Firebase)
 export const getGrade = (userId) => {
   const row = db.prepare(`SELECT grade, updated_at FROM ajudante_grade WHERE user_id = ?`).get(userId)
-  return row || { grade: '', updated_at: null }
+  return row ? { grade: abrir(userId, 'ajudante_grade.grade', row.grade), updated_at: row.updated_at } : { grade: '', updated_at: null }
 }
 
 export const saveGrade = (userId, grade) => {
   return db.prepare(`
     INSERT INTO ajudante_grade (user_id, grade, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT(user_id) DO UPDATE SET grade = excluded.grade, updated_at = CURRENT_TIMESTAMP
-  `).run(userId, grade)
+  `).run(userId, gravar(userId, 'ajudante_grade.grade', grade))
 }
 
 export const saveMessage = (userId, role, content) => {
   const stmt = db.prepare(`INSERT INTO conversations (user_id, role, content) VALUES (?, ?, ?)`)
-  return stmt.run(userId, role, content)
+  return stmt.run(userId, role, gravar(userId, 'conversations.content', content))
 }
 
 export const getHistory = (userId, limit = 20) => {
@@ -157,7 +197,7 @@ export const getHistory = (userId, limit = 20) => {
     ORDER BY created_at DESC
     LIMIT ?
   `)
-  return stmt.all(userId, limit).reverse()
+  return stmt.all(userId, limit).reverse().map(m => ({ ...m, content: abrir(userId, 'conversations.content', m.content) }))
 }
 
 export const clearHistory = (userId) => {
@@ -167,7 +207,7 @@ export const clearHistory = (userId) => {
 export const savePdfContext = (userId, filename, content, chunks) => {
   db.prepare(`DELETE FROM pdf_context WHERE user_id = ?`).run(userId)
   const stmt = db.prepare(`INSERT INTO pdf_context (user_id, filename, content, chunks) VALUES (?, ?, ?, ?)`)
-  return stmt.run(userId, filename || 'documento.pdf', content, JSON.stringify(chunks))
+  return stmt.run(userId, gravar(userId, 'pdf_context.filename', filename || 'documento.pdf'), gravar(userId, 'pdf_context.content', content), gravar(userId, 'pdf_context.chunks', JSON.stringify(chunks)))
 }
 
 export const getPdfContext = (userId) => {
@@ -177,7 +217,7 @@ export const getPdfContext = (userId) => {
   `)
   const row = stmt.get(userId)
   if (!row) return null
-  return { filename: row.filename, content: row.content, chunks: JSON.parse(row.chunks) }
+  return { filename: abrir(userId, 'pdf_context.filename', row.filename), content: abrir(userId, 'pdf_context.content', row.content), chunks: JSON.parse(abrir(userId, 'pdf_context.chunks', row.chunks)) }
 }
 
 export const clearPdfContext = (userId) => {
@@ -194,12 +234,12 @@ export const saveMemory = (userId, key, value) => {
     VALUES (?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
   `)
-  return stmt.run(userId, key, value)
+  return stmt.run(userId, key, gravar(userId, 'user_memory.value', value))
 }
 
 export const getMemory = (userId) => {
   const stmt = db.prepare(`SELECT key, value FROM user_memory WHERE user_id = ? ORDER BY updated_at DESC`)
-  return stmt.all(userId)
+  return stmt.all(userId).map(m => ({ ...m, value: abrir(userId, 'user_memory.value', m.value) }))
 }
 
 export const deleteMemory = (userId, key) => {
@@ -233,7 +273,7 @@ export const saveKnowledge = (userId, filename, filetype, content, chunks) => {
     INSERT INTO knowledge_base (user_id, filename, filetype, content, chunks)
     VALUES (?, ?, ?, ?, ?)
   `)
-  return stmt.run(userId, filename, filetype || 'pdf', content, JSON.stringify(chunks))
+  return stmt.run(userId, gravar(userId, 'knowledge_base.filename', filename), filetype || 'pdf', gravar(userId, 'knowledge_base.content', content), gravar(userId, 'knowledge_base.chunks', JSON.stringify(chunks)))
 }
 
 export const getKnowledgeList = (userId) => {
@@ -242,7 +282,7 @@ export const getKnowledgeList = (userId) => {
     WHERE user_id = ?
     ORDER BY created_at DESC
   `)
-  return stmt.all(userId)
+  return stmt.all(userId).map(r => ({ ...r, filename: abrir(userId, 'knowledge_base.filename', r.filename) }))
 }
 
 export const getKnowledgeChunks = (userId) => {
@@ -253,8 +293,8 @@ export const getKnowledgeChunks = (userId) => {
   `)
   const rows = stmt.all(userId)
   return rows.flatMap(row =>
-    JSON.parse(row.chunks).map(chunk => ({
-      filename: row.filename,
+    JSON.parse(abrir(userId, 'knowledge_base.chunks', row.chunks)).map(chunk => ({
+      filename: abrir(userId, 'knowledge_base.filename', row.filename),
       text: chunk
     }))
   )
@@ -283,7 +323,12 @@ export const getKnowledgeDocuments = (userId) => {
     FROM knowledge_base
     WHERE user_id = ?
     ORDER BY created_at ASC, id ASC
-  `).all(userId)
+  `).all(userId).map(r => ({
+    ...r,
+    filename: abrir(userId, 'knowledge_base.filename', r.filename),
+    content: abrir(userId, 'knowledge_base.content', r.content),
+    chunks: abrir(userId, 'knowledge_base.chunks', r.chunks),
+  }))
 }
 
 // Atualiza um documento e invalida só o índice dele. O conteúdo novo continua
@@ -293,7 +338,7 @@ export const updateKnowledge = (userId, id, filename, content, chunks) => {
     const resultado = db.prepare(`
       UPDATE knowledge_base SET content = ?, chunks = ?, filename = ?
       WHERE id = ? AND user_id = ?
-    `).run(content, JSON.stringify(chunks), filename, id, userId)
+    `).run(gravar(userId, 'knowledge_base.content', content), gravar(userId, 'knowledge_base.chunks', JSON.stringify(chunks)), gravar(userId, 'knowledge_base.filename', filename), id, userId)
     if (resultado.changes) {
       db.prepare(`DELETE FROM knowledge_chunks WHERE knowledge_id = ? AND user_id = ?`).run(id, userId)
     }
@@ -315,10 +360,10 @@ export const replaceKnowledgeChunks = (userId, document, chunks) => {
       inserir.run(
         document.id,
         userId,
-        document.filename,
+        gravar(userId, 'knowledge_chunks.filename', document.filename),
         index,
-        chunk.text,
-        chunk.embedding ? JSON.stringify(chunk.embedding) : null,
+        gravar(userId, 'knowledge_chunks.text', chunk.text),
+        chunk.embedding ? gravar(userId, 'knowledge_chunks.embedding', JSON.stringify(chunk.embedding)) : null,
         chunk.embeddingProvider || null,
         chunk.embeddingModel || null,
       )
@@ -336,34 +381,53 @@ export const getKnowledgeChunkRows = (userId) => {
     ORDER BY knowledge_id ASC, chunk_index ASC
   `).all(userId).map(row => {
     let embedding = null
-    try { embedding = row.embedding ? JSON.parse(row.embedding) : null } catch { embedding = null }
-    return { ...row, embedding }
+    try { embedding = row.embedding ? JSON.parse(abrir(userId, 'knowledge_chunks.embedding', row.embedding)) : null } catch { embedding = null }
+    return {
+      ...row,
+      filename: abrir(userId, 'knowledge_chunks.filename', row.filename),
+      text: abrir(userId, 'knowledge_chunks.text', row.text),
+      embedding,
+    }
   })
 }
 
 export const saveKnowledgeChunkEmbedding = (id, embedding, provider, model) => {
+  const dono = db.prepare(`SELECT user_id FROM knowledge_chunks WHERE id = ?`).get(id)
+  const valor = dono ? gravar(dono.user_id, 'knowledge_chunks.embedding', JSON.stringify(embedding)) : JSON.stringify(embedding)
   return db.prepare(`
     UPDATE knowledge_chunks
     SET embedding = ?, embedding_provider = ?, embedding_model = ?, updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
-  `).run(JSON.stringify(embedding), provider, model, id)
+  `).run(valor, provider, model, id)
 }
 
 export default db
 
 // Agenda: compromissos separados por usuario (uid do Firebase)
+const abrirCompromisso = (userId, row) => row ? { ...row, title: abrir(userId, 'compromissos.title', row.title) } : row
 export const listCompromissos = (userId) =>
-  db.prepare(`SELECT * FROM compromissos WHERE user_id = ? ORDER BY status = 'done', starts_at ASC`).all(userId)
+  db.prepare(`SELECT * FROM compromissos WHERE user_id = ? ORDER BY status = 'done', starts_at ASC`).all(userId).map(r => abrirCompromisso(userId, r))
 export const getCompromisso = (userId, id) =>
-  db.prepare(`SELECT * FROM compromissos WHERE user_id = ? AND id = ?`).get(userId, id)
+  abrirCompromisso(userId, db.prepare(`SELECT * FROM compromissos WHERE user_id = ? AND id = ?`).get(userId, id))
 export const createCompromisso = (userId, c) =>
-  db.prepare(`INSERT INTO compromissos (user_id, title, starts_at, repeat) VALUES (?, ?, ?, ?)`).run(userId, c.title, c.starts_at, c.repeat)
+  db.prepare(`INSERT INTO compromissos (user_id, title, starts_at, repeat) VALUES (?, ?, ?, ?)`).run(userId, gravar(userId, 'compromissos.title', c.title), c.starts_at, c.repeat)
 export const updateCompromisso = (userId, id, campos) => {
   const permitidos = ['title','starts_at','repeat','status','snooze_until','ignored_on','last_done_at']
   const chaves = Object.keys(campos).filter(k => permitidos.includes(k))
   if (!chaves.length) return { changes: 0 }
   const sql = `UPDATE compromissos SET ${chaves.map(k => `${k} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?`
-  return db.prepare(sql).run(...chaves.map(k => campos[k]), userId, id)
+  return db.prepare(sql).run(...chaves.map(k => k === 'title' ? gravar(userId, 'compromissos.title', campos[k]) : campos[k]), userId, id)
 }
 export const deleteCompromisso = (userId, id) =>
   db.prepare(`DELETE FROM compromissos WHERE user_id = ? AND id = ?`).run(userId, id)
+
+// Conteudo de um documento da Base, ja aberto (a rota nao le o banco cru).
+export const getKnowledgeContent = (userId, id) => {
+  const row = db.prepare('SELECT id, filename, content FROM knowledge_base WHERE id = ? AND user_id = ?').get(id, userId)
+  if (!row) return null
+  return {
+    id: row.id,
+    filename: abrir(userId, 'knowledge_base.filename', row.filename),
+    content: abrir(userId, 'knowledge_base.content', row.content),
+  }
+}
