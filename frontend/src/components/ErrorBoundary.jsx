@@ -29,7 +29,8 @@ export default class ErrorBoundary extends Component {
         "hermes-fontsize",
         "hermes-voice",
         "hermes-projects",
-        "hermes-conv-id",
+        "hermes-conv-id", "hermes-ajudante", "hermes-modo-estudo", "hermes-modo-aula",
+        "hermes-base-conhecimento", "hermes-tela-ativa", "hermes-rascunho", "hermes-rolagem-conversa",
       ]) localStorage.removeItem(chave);
     } catch { /* recarrega mesmo assim */ }
     window.location.reload();

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { auth } from "../services/firebase";
 import { EmailAuthProvider, linkWithCredential } from "firebase/auth";
+import { CSS_ESTILO_C } from "../utils/estiloC";
 
 const PinSetup = ({ user, onComplete, isDark }) => {
   const [step, setStep] = useState("welcome");
@@ -65,45 +66,19 @@ const PinSetup = ({ user, onComplete, isDark }) => {
   const strength = getPinStrength(pin);
 
   const c = {
-    bg: isDark ? "rgba(7,26,20,0.85)" : "rgba(240,250,247,0.85)",
-    card: isDark ? "#0a2218" : "#ffffff",
-    border: isDark ? "#143d2e" : "#b0ddd4",
-    text: isDark ? "#e0f5f0" : "#071a14",
-    sub: isDark ? "#7aada0" : "#2a6b5a",
-    inputBg: isDark ? "#0d2e1f" : "#f5faf8",
-    inputBorder: isDark ? "#1a5c3a" : "#b0ddd4",
+    bg: "rgba(3,4,18,0.66)",
+    card: "transparent",
+    border: "#5962b8",
+    text: "inherit",
+    sub: isDark ? "#c7cdf5" : "#443a75",
+    inputBg: isDark ? "rgba(255,255,255,.05)" : "rgba(255,255,255,.8)",
+    inputBorder: isDark ? "#5962b8" : "#b7aef0",
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 500,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: c.bg,
-        backdropFilter: "blur(8px)",
-        padding: "16px",
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: "380px",
-          backgroundColor: c.card,
-          border: "1px solid " + c.border,
-          borderRadius: "18px",
-          padding: "28px 24px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "16px",
-          boxShadow: isDark
-            ? "0 0 40px rgba(0,229,255,0.1), 0 8px 32px rgba(0,0,0,0.6)"
-            : "0 8px 32px rgba(0,0,0,0.15)",
-        }}
-      >
+    <div className="hermes-c-overlay" role="dialog" aria-modal="true" aria-label="PIN de acesso">
+      <style>{CSS_ESTILO_C}</style>
+      <div className="hermes-c-card" style={{ width: "min(400px,100%)", display: "flex", flexDirection: "column", gap: "16px" }}>
         {step === "welcome" && (
           <>
             <div style={{ textAlign: "center" }}>
@@ -113,7 +88,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
                   margin: 0,
                   fontSize: "18px",
                   fontWeight: "700",
-                  color: isDark ? "#00e5ff" : "#0099bb",
+                  color: isDark ? "#9be7ff" : "#6d28d9",
                 }}
               >
                 Ola,{" "}
@@ -132,7 +107,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
             </div>
             <div
               style={{
-                backgroundColor: isDark ? "#071a14" : "#f0faf7",
+                backgroundColor: isDark ? "rgba(255,255,255,.05)" : "rgba(255,255,255,.65)",
                 borderRadius: "10px",
                 padding: "14px",
                 border: "1px solid " + c.border,
@@ -156,7 +131,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
               <button
                 onClick={() => setStep("create")}
                 style={{
-                  backgroundColor: "#00e5ff",
+                  background: "linear-gradient(135deg,#67e8f9,#a78bfa)",
                   border: "none",
                   borderRadius: "10px",
                   padding: "13px",
@@ -196,7 +171,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
                   margin: 0,
                   fontSize: "17px",
                   fontWeight: "700",
-                  color: isDark ? "#00e5ff" : "#0099bb",
+                  color: isDark ? "#9be7ff" : "#6d28d9",
                 }}
               >
                 Criar PIN de acesso
@@ -350,7 +325,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
                 onClick={handleCreatePin}
                 disabled={isLoading}
                 style={{
-                  backgroundColor: "#00e5ff",
+                  background: "linear-gradient(135deg,#67e8f9,#a78bfa)",
                   border: "none",
                   borderRadius: "10px",
                   padding: "13px",
@@ -391,7 +366,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
                   margin: 0,
                   fontSize: "18px",
                   fontWeight: "700",
-                  color: isDark ? "#00e5ff" : "#0099bb",
+                  color: isDark ? "#9be7ff" : "#6d28d9",
                 }}
               >
                 PIN criado com sucesso!
@@ -411,7 +386,7 @@ const PinSetup = ({ user, onComplete, isDark }) => {
             <button
               onClick={onComplete}
               style={{
-                backgroundColor: "#00e5ff",
+                background: "linear-gradient(135deg,#67e8f9,#a78bfa)",
                 border: "none",
                 borderRadius: "10px",
                 padding: "13px",

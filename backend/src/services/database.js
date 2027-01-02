@@ -95,6 +95,22 @@ export const initDatabase = () => {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS compromissos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      starts_at TEXT NOT NULL,
+      repeat TEXT NOT NULL DEFAULT 'none',
+      status TEXT NOT NULL DEFAULT 'pending',
+      snooze_until TEXT,
+      ignored_on TEXT,
+      last_done_at TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_compromissos_user ON compromissos(user_id, starts_at)`)
   console.log('✅ Banco de dados inicializado.')
 }
 
@@ -334,3 +350,20 @@ export const saveKnowledgeChunkEmbedding = (id, embedding, provider, model) => {
 }
 
 export default db
+
+// Agenda: compromissos separados por usuario (uid do Firebase)
+export const listCompromissos = (userId) =>
+  db.prepare(`SELECT * FROM compromissos WHERE user_id = ? ORDER BY status = 'done', starts_at ASC`).all(userId)
+export const getCompromisso = (userId, id) =>
+  db.prepare(`SELECT * FROM compromissos WHERE user_id = ? AND id = ?`).get(userId, id)
+export const createCompromisso = (userId, c) =>
+  db.prepare(`INSERT INTO compromissos (user_id, title, starts_at, repeat) VALUES (?, ?, ?, ?)`).run(userId, c.title, c.starts_at, c.repeat)
+export const updateCompromisso = (userId, id, campos) => {
+  const permitidos = ['title','starts_at','repeat','status','snooze_until','ignored_on','last_done_at']
+  const chaves = Object.keys(campos).filter(k => permitidos.includes(k))
+  if (!chaves.length) return { changes: 0 }
+  const sql = `UPDATE compromissos SET ${chaves.map(k => `${k} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?`
+  return db.prepare(sql).run(...chaves.map(k => campos[k]), userId, id)
+}
+export const deleteCompromisso = (userId, id) =>
+  db.prepare(`DELETE FROM compromissos WHERE user_id = ? AND id = ?`).run(userId, id)
