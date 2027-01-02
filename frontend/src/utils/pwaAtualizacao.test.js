@@ -17,6 +17,8 @@ const header = ler('../components/Header.jsx')
 const chat = ler('../components/ChatMessage.jsx')
 const indice = ler('../../index.html')
 const firebase = JSON.parse(ler('../../firebase.json'))
+const app = ler('../App.jsx')
+const manifesto = JSON.parse(ler('../../public/site.webmanifest'))
 
 test('menu não tem mais os títulos Mais', () => {
   assert.equal(header.includes('••• Mais'), false)
@@ -44,7 +46,7 @@ test('voltar de outro app mantém a mesma página, sem atualizar nem recarregar'
   // service worker nunca navega/recarrega a tela aberta
   assert.equal(sw.includes('cliente.navigate'), false)
   assert.equal(sw.includes('hermes-nova-versao'), false)
-  assert.match(sw, /hermes-ai-v8-orbita/)
+  assert.match(sw, /hermes-ai-v9-so-orbita/)
   // só Cache Storage é trocado: nada de apagar login/dados guardados
   assert.equal(sw.includes('localStorage.'), false)
   assert.equal(sw.includes('indexedDB.'), false)
@@ -73,4 +75,36 @@ test('Firebase não guarda HTML nem sw.js em cache HTTP', () => {
   assert.match(cabecalhos['/index.html'], /no-store/)
   assert.match(cabecalhos['/'], /no-store/)
   assert.match(cabecalhos['/assets/**'], /immutable/)
+})
+
+test('só a Órbita Veloz na abertura: sem logotipo, sem </> antigo, sem outro loading', () => {
+  // nenhum loading antigo no app
+  assert.equal(app.includes('LoadingScreen'), false)
+  assert.equal(app.includes('Inicializando HERMES'), false)
+  assert.equal(app.includes('codeAnimation'), false)
+  assert.equal(app.includes('&lt;'), false)
+  // Órbita espera os 3 segundos E o app pronto (login resolvido)
+  assert.match(main, /hermes-pronto/)
+  assert.match(app, /window\.__hermesPronto = true/)
+  assert.match(main, /if \(!tempoMinimoPassou \|\| !appPronto\) return/)
+})
+
+test('manifest/splash PWA do Hermes, sem globo do Chrome', () => {
+  assert.equal(manifesto.id, '/')
+  assert.equal(manifesto.name, 'Hermes')
+  assert.equal(manifesto.short_name, 'Hermes')
+  assert.equal(manifesto.display, 'standalone')
+  assert.equal(manifesto.start_url, '/')
+  assert.equal(manifesto.scope, '/')
+  // splash nativo na mesma cor da Órbita Veloz
+  assert.equal(manifesto.background_color, '#062f3a')
+  assert.equal(manifesto.theme_color, '#062f3a')
+  const tamanhos = manifesto.icons.map((i) => i.sizes)
+  assert.ok(tamanhos.includes('192x192'))
+  assert.ok(tamanhos.includes('512x512'))
+  assert.ok(manifesto.icons.some((i) => i.purpose === 'maskable'))
+  assert.ok(manifesto.icons.every((i) => i.src.startsWith('/')))
+  // favicon da Órbita no HTML, sem depender do ícone genérico do navegador
+  assert.match(indice, /rel="icon" type="image\/svg\+xml" href="\/hermes-orbita\.svg"/)
+  assert.match(indice, /rel="manifest" href="\/site\.webmanifest"/)
 })

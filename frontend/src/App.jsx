@@ -72,35 +72,6 @@ const WelcomeScreen = ({ isDark }) => {
   return (
     <div style={styles.welcomeContainer}>
       <div style={styles.welcomeContent}>
-        <div style={styles.codeAnimation}>
-          <span
-            style={{
-              ...styles.codeChar,
-              animation: "floatSoft 2.5s ease-in-out infinite",
-              animationDelay: "0s",
-            }}
-          >
-            &lt;
-          </span>
-          <span
-            style={{
-              ...styles.codeChar,
-              animation: "floatSoft 2.5s ease-in-out infinite",
-              animationDelay: "0.4s",
-            }}
-          >
-            /
-          </span>
-          <span
-            style={{
-              ...styles.codeChar,
-              animation: "floatSoft 2.5s ease-in-out infinite",
-              animationDelay: "0.8s",
-            }}
-          >
-            &gt;
-          </span>
-        </div>
         <div style={styles.greetingContainer}>
           <p
             style={{
@@ -133,42 +104,6 @@ const WelcomeScreen = ({ isDark }) => {
   );
 };
 
-const LoadingScreen = () => (
-  <div style={styles.loadingContainer}>
-    <div style={styles.loadingContent}>
-      <div style={styles.codeAnimationLoading}>
-        <span
-          style={{
-            ...styles.codeCharLoading,
-            animation: "floatSoft 2.5s ease-in-out infinite",
-            animationDelay: "0s",
-          }}
-        >
-          &lt;
-        </span>
-        <span
-          style={{
-            ...styles.codeCharLoading,
-            animation: "floatSoft 2.5s ease-in-out infinite",
-            animationDelay: "0.4s",
-          }}
-        >
-          /
-        </span>
-        <span
-          style={{
-            ...styles.codeCharLoading,
-            animation: "floatSoft 2.5s ease-in-out infinite",
-            animationDelay: "0.8s",
-          }}
-        >
-          &gt;
-        </span>
-      </div>
-      <div style={styles.loadingText}>Inicializando HERMES...</div>
-    </div>
-  </div>
-);
 
 const App = () => {
   const [isConnected, setIsConnected] = useState(false);
@@ -349,6 +284,8 @@ const App = () => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthLoading(false);
+      window.__hermesPronto = true;
+      window.dispatchEvent(new Event("hermes-pronto"));
       if (firebaseUser) {
         const p = localStorage.getItem("hermes-pin-setup-" + firebaseUser.uid);
         const temSenha = firebaseUser.providerData.some((i) => i.providerId === "password");
@@ -549,7 +486,9 @@ const App = () => {
     sendUserMessage(text, file, audio, useRAG);
   };
 
-  if (authLoading) return <LoadingScreen />;
+  // Sem tela de carregamento própria: quem cobre a abertura é só a
+  // Órbita Veloz do index.html, até o app avisar que está pronto.
+  if (authLoading) return null;
   if (!user)
     return (
       <Login onLogin={setUser} isDark={isDark} onToggleTheme={toggleTheme} />
@@ -946,22 +885,6 @@ const styles = {
     margin: "0 auto",
     padding: "20px",
   },
-  codeAnimation: {
-    display: "flex",
-    justifyContent: "center",
-    gap: "clamp(8px, 4vw, 16px)",
-    marginBottom: "clamp(32px, 8vw, 48px)",
-    fontSize: "clamp(48px, 10vw, 80px)",
-    fontWeight: "bold",
-  },
-  codeChar: { display: "inline-block", color: "#00e5ff" },
-  greetingContainer: { marginBottom: "clamp(24px, 6vw, 40px)" },
-  greetingText: {
-    fontSize: "clamp(18px, 5vw, 28px)",
-    fontWeight: "500",
-    fontFamily: "monospace",
-    wordBreak: "break-word",
-  },
   cursor: {
     animation: "blink 1s step-end infinite",
     marginLeft: "2px",
@@ -981,28 +904,6 @@ const styles = {
     fontWeight: "500",
     maxWidth: "90%",
     wordBreak: "break-word",
-  },
-  loadingContainer: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100dvh",
-    backgroundColor: "#071a14",
-  },
-  loadingContent: { textAlign: "center" },
-  codeAnimationLoading: {
-    display: "flex",
-    justifyContent: "center",
-    gap: "8px",
-    marginBottom: "20px",
-    fontSize: "clamp(36px, 8vw, 56px)",
-    fontWeight: "bold",
-  },
-  codeCharLoading: { display: "inline-block", color: "#00e5ff" },
-  loadingText: {
-    color: "#00e5ff",
-    fontSize: "clamp(14px, 4vw, 18px)",
-    marginTop: "20px",
   },
   typing: {
     padding: "0 12px 8px",

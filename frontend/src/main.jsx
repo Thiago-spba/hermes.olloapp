@@ -28,11 +28,19 @@ createRoot(document.getElementById("root")).render(
 // a página continua a mesma, sem recarregar.
 const abertura = document.getElementById("hermes-abertura");
 if (abertura) {
-  const esperar = tempoRestanteAbertura(window.__hermesAberturaInicio);
-  window.setTimeout(() => {
+  // Só a Órbita Veloz na abertura: fica pelo menos 3 segundos E até o
+  // app avisar que está pronto (login resolvido). Sem logotipo, sem
+  // </> antigo e sem outra tela de carregamento no meio.
+  let tempoMinimoPassou = false;
+  let appPronto = Boolean(window.__hermesPronto);
+  const sair = () => {
+    if (!tempoMinimoPassou || !appPronto) return;
     abertura.classList.add("saindo");
     window.setTimeout(() => abertura.remove(), 320);
-  }, esperar);
+  };
+  window.addEventListener("hermes-pronto", () => { appPronto = true; sair(); }, { once: true });
+  window.setTimeout(() => { tempoMinimoPassou = true; sair(); },
+    tempoRestanteAbertura(window.__hermesAberturaInicio));
 }
 
 // PWA sem interromper o uso: a busca de versão nova roda só ao abrir

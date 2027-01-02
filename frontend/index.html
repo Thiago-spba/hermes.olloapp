@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Agente IA olloapp" />
+  <meta name="apple-mobile-web-app-title" content="Hermes" />
   <meta name="theme-color" content="#062f3a" />
 
   <!-- SEO -->
@@ -16,13 +16,16 @@
   <meta name="robots" content="noindex, nofollow" />
 
   <!-- Ícones -->
-  <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
-  <link rel="shortcut icon" href="/favicon-96x96.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/hermes-orbita.svg" />
+  <link rel="icon" type="image/png" href="/favicon-96x96.png?v=orbita" sizes="96x96" />
+  <link rel="icon" type="image/png" href="/web-app-manifest-192x192.png?v=orbita" sizes="192x192" />
+  <link rel="icon" type="image/png" href="/web-app-manifest-512x512.png?v=orbita" sizes="512x512" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=orbita" />
   <link rel="manifest" href="/site.webmanifest" />
 
   <title>Hermes</title>
   <style>
+    html,body{margin:0;background:#062f3a}
     /* Abertura Órbita Veloz: inline, sem imagem nem requisição externa,
        aparece na hora e fica pelo menos 3 segundos (main.jsx retira). */
     #hermes-abertura{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:linear-gradient(160deg,#062f3a,#075264 58%,#087f7d);color:#eafffb;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:opacity .28s ease}
