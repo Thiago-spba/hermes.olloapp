@@ -265,12 +265,26 @@ export const gerarTituloResumo = async (pergunta, resposta) => {
 
 export const transcribeAudio = async (audio, audioMime = "audio/wav") => {
   const headers = await authHeaders(true)
-  const response = await fetch(`${API_URL}/api/transcribe`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ audio, audioMime }),
-  })
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  let response
+  try {
+    response = await fetch(`${API_URL}/api/transcribe`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ audio, audioMime }),
+      signal: AbortSignal.timeout(75000),
+    })
+  } catch (err) {
+    const erro = new Error("Falha de conexão ao transcrever.")
+    erro.code = err?.name === "TimeoutError" ? "TEMPO_LIMITE" : "REDE"
+    throw erro
+  }
+  if (!response.ok) {
+    const corpo = await response.json().catch(() => ({}))
+    const erro = new Error(corpo.error || `Erro ${response.status}`)
+    erro.code = corpo.code || ""
+    erro.status = response.status
+    throw erro
+  }
   const data = await response.json()
   return typeof data.text === "string" ? data.text.trim() : ""
 }
