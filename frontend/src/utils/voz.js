@@ -30,19 +30,18 @@ export function dividirParaFala(texto, max = MAX_PEDACO_FALA) {
   return pedacos;
 }
 
-const ehPtBr = (v) => /^pt[-_]BR/i.test(v?.lang || "");
-const ehPt = (v) => /^pt/i.test(v?.lang || "");
+const ehPtBr = (v) => /^pt[-_]BR(?:$|[-_])/i.test(v?.lang || "");
+
+export function filtrarVozesPtBr(vozes = []) {
+  return Array.isArray(vozes) ? vozes.filter((v) => v && ehPtBr(v)) : [];
+}
 
 export function escolherVozPtBr(vozes = [], nomeSalvo = "") {
-  const lista = Array.isArray(vozes) ? vozes.filter(Boolean) : [];
+  const lista = filtrarVozesPtBr(vozes);
   if (!lista.length) return null;
   return (
     lista.find((v) => nomeSalvo && v.name === nomeSalvo) ||
-    lista.find((v) => ehPtBr(v) && v.localService) ||
-    lista.find(ehPtBr) ||
-    lista.find((v) => ehPt(v) && v.localService) ||
-    lista.find(ehPt) ||
-    lista.find((v) => v.default) ||
+    lista.find((v) => v.localService) ||
     lista[0]
   );
 }
@@ -52,17 +51,17 @@ export function mensagemErroVoz(codigo) {
     case "sem-suporte":
       return "Este aparelho/navegador não tem voz de saída. Abra o Hermes no Chrome atualizado.";
     case "sem-voz":
-      return "Nenhuma voz em português encontrada. Nas configurações do Android, instale a voz em português do Google e tente de novo.";
+      return "Nenhuma voz em português do Brasil encontrada. Nas configurações do Android, instale a voz pt-BR do Google e tente de novo.";
     case "not-allowed":
     case "audio-busy":
       return "O Android bloqueou a voz agora. Toque em Ouvir de novo, com o volume de mídia ligado.";
     case "network":
-      return "A voz escolhida precisa de internet e falhou. Escolha outra voz no menu Mais: texto, voz e tela.";
+      return "A voz escolhida precisa de internet e falhou. Escolha outra voz pt-BR no menu.";
     case "synthesis-failed":
     case "synthesis-unavailable":
-      return "O aparelho não conseguiu falar. Confira se há voz em português instalada no Android.";
+      return "O aparelho não conseguiu falar. Confira se há voz em português do Brasil instalada no Android.";
     default:
-      return "Não consegui falar agora. Toque em Ouvir de novo; se repetir, confira a voz em português nas configurações do Android.";
+      return "Não consegui falar agora. Toque em Ouvir de novo; se repetir, confira a voz em português do Brasil nas configurações do Android.";
   }
 }
 

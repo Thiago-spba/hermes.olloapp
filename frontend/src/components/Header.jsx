@@ -3,7 +3,7 @@ import { numeroSeguro } from "../utils/dadosAntigos";
 import { avisarHermes } from "../utils/avisos";
 import ChaveLigaDesliga from "./ChaveLigaDesliga";
 import { CHAVES_PREFERENCIAS, lerBooleano, salvarBooleano } from "../utils/preferencias";
-import { escolherVozPtBr, falarTexto, desbloquearVoz, mensagemErroVoz } from "../utils/voz";
+import { escolherVozPtBr, filtrarVozesPtBr, falarTexto, desbloquearVoz, mensagemErroVoz } from "../utils/voz";
 
 const Header = ({
   isConnected,
@@ -71,14 +71,13 @@ const Header = ({
     const load = () => {
       const all = synth.getVoices();
       if (all.length === 0) return;
-      const ptVoices = all.filter((v) => v.lang.startsWith("pt"));
-      const list = ptVoices.length > 0 ? ptVoices : all;
+      const list = filtrarVozesPtBr(all);
       setVoices(list);
       // Vozes chegam aos poucos no Android: atualiza a lista sempre, mas só
       // troca a escolhida se ela ainda não existir neste aparelho.
-      if (!loadedRef.current || !all.some((v) => v.name === window.hermesVoice?.name)) {
+      if (!loadedRef.current || !list.some((v) => v.name === window.hermesVoice?.name)) {
         loadedRef.current = true;
-        const chosen = escolherVozPtBr(all, localStorage.getItem("hermes-voice"));
+        const chosen = escolherVozPtBr(list, localStorage.getItem("hermes-voice"));
         if (chosen) {
           setSelectedVoice(chosen);
           window.hermesVoice = chosen;
@@ -685,11 +684,6 @@ const Header = ({
                 </>)}
                 <ChaveLigaDesliga icone="📄" rotulo="Modo Documento" descricao="Conversa como página para PDF" ligado={docMode} isDark={isDark}
                   onChange={() => onToggleDocMode?.()} />
-                <button type="button" aria-expanded={showMore} onClick={() => setShowMore(v => !v)} className="hermes-menu-item"
-                  style={{ width: "100%", minHeight: 52, padding: "12px 16px", background: "transparent", border: "none", borderBottom: `1px solid ${c.border}`, cursor: "pointer", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, fontWeight: 800, color: c.text }}>
-                  <span>••• Mais: texto, voz e tela</span><span aria-hidden="true">{showMore ? "▲" : "▼"}</span>
-                </button>
-                {showMore && (<>
                 {/* Tamanho de fonte */}
                 <div
                   style={{
@@ -807,7 +801,7 @@ const Header = ({
                             color: c.sub,
                           }}
                         >
-                          Nenhuma voz encontrada. Instale a voz em português nas configurações do Android.
+                          Nenhuma voz em português do Brasil encontrada. Instale a voz pt-BR nas configurações do Android.
                         </div>
                       ) : (
                         voices.map((v) => (
@@ -915,7 +909,6 @@ const Header = ({
                 </div>
 
                 <ChaveLigaDesliga icone="📱" rotulo="Manter tela ativa" descricao={querTelaAtiva && !wakeLock ? "Ligado; aguardando o aparelho permitir" : "Não deixa a tela apagar"} ligado={querTelaAtiva} isDark={isDark} onChange={toggleWakeLock} />
-                </>)}
                 {/* Humanizar: desligado, gratuito ou na mesma IA */}
                 <div
                   style={{

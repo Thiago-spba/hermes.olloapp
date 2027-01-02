@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dividirParaFala, escolherVozPtBr, falarTexto, desbloquearVoz, mensagemErroVoz } from "./voz.js";
+import { dividirParaFala, escolherVozPtBr, filtrarVozesPtBr, falarTexto, desbloquearVoz, mensagemErroVoz } from "./voz.js";
 
 test("divide texto longo em pedaços curtos sem perder conteúdo", () => {
   const texto = Array.from({ length: 30 }, (_, i) => `Frase número ${i} sobre a aula de matemática.`).join(" ");
@@ -18,6 +18,14 @@ test("escolhe voz pt-BR local antes de voz de rede e respeita a salva", () => {
   assert.equal(escolherVozPtBr([ingles, rede, local]), local);
   assert.equal(escolherVozPtBr([rede, local], "Google português"), rede);
   assert.equal(escolherVozPtBr([]), null);
+});
+
+test("lista e escolha aceitam somente pt-BR, nunca pt-PT", () => {
+  const portugal = { name: "Português de Portugal", lang: "pt-PT", localService: true };
+  const brasil = { name: "Português do Brasil", lang: "pt_BR", localService: false };
+  assert.deepEqual(filtrarVozesPtBr([portugal, brasil]), [brasil]);
+  assert.equal(escolherVozPtBr([portugal, brasil], portugal.name), brasil);
+  assert.equal(escolherVozPtBr([portugal]), null);
 });
 
 class UtteranceFake { constructor(texto) { this.texto = texto; } }
