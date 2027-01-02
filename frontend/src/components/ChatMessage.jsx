@@ -465,68 +465,44 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                 )}
               </div>
               {!isError && message.content && (
-                <div
-                  style={{ display: "flex", alignItems: "center", gap: "4px" }}
-                >
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", marginTop: "4px" }}>
                   <button
                     onClick={handleCopyMsg}
                     title="Copiar mensagem"
-                    style={{
-                      background: copiedMsg ? "#00e5aa" : "transparent",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: "pointer",
-                      fontSize: "11px",
-                      fontWeight: copiedMsg ? "600" : undefined,
-                      padding: "0 4px",
-                      color: copiedMsg ? "#071a14" : isDark ? "#3d6b5e" : "#7aada0",
-                    }}
+                    aria-label="Copiar mensagem"
+                    style={{ ...styles.acaoChat, background: copiedMsg ? "#00e5aa" : "transparent", borderColor: copiedMsg ? "#00e5aa" : isDark ? "#1f5a45" : "#9fd3c6", color: copiedMsg ? "#071a14" : isDark ? "#00e5aa" : "#007a55" }}
                   >
-                    {copiedMsg ? "Copiado" : "📋"}
+                    {copiedMsg ? "✓ Copiado" : "📋 Copiar"}
                   </button>
                   {ajudanteMode && !isUser && !docMode && (
                     <button
                       onClick={handleSalvarGrade}
                       title="Guarda esta resposta como a sua grade de aulas (substitui a anterior)"
-                      style={{
-                        background: gradeEstado === "salva" ? "#00e5aa" : "transparent",
-                        border: `1px solid ${gradeEstado === "erro" ? "#e5484d" : isDark ? "#1f5a45" : "#9fd3c6"}`,
-                        borderRadius: "10px",
-                        cursor: "pointer",
-                        fontSize: "11px",
-                        fontWeight: "600",
-                        padding: "1px 8px",
-                        color: gradeEstado === "salva" ? "#071a14" : gradeEstado === "erro" ? "#e5484d" : isDark ? "#00e5aa" : "#007a55",
-                      }}
+                      aria-label="Salvar como minha grade"
+                      style={{ ...styles.acaoChat, background: gradeEstado === "salva" ? "#00e5aa" : "transparent", borderColor: gradeEstado === "erro" ? "#e5484d" : isDark ? "#1f5a45" : "#9fd3c6", color: gradeEstado === "salva" ? "#071a14" : gradeEstado === "erro" ? "#e5484d" : isDark ? "#00e5aa" : "#007a55" }}
                     >
                       {gradeEstado === "salvando" ? "Salvando..." : gradeEstado === "salva" ? "Grade salva" : gradeEstado === "erro" ? "Erro ao salvar" : "📅 Salvar como minha grade"}
                     </button>
                   )}
                   {!isUser && speaking && (
-                    <button onClick={handleStop} title="Parar" style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: "11px", padding: "0 2px", color: "#ff4455" }}>⏹</button>
+                    <button onClick={handleStop} title="Parar a leitura" aria-label="Parar a leitura" style={{ ...styles.acaoChat, background: "transparent", borderColor: "#ff4455", color: "#ff4455" }}>⏹ Parar</button>
                   )}
                   {!isUser && (<>
                   <button
                     onClick={handleSpeak}
-                    title={speaking ? (paused ? "Retomar" : "Pausar") : "Ouvir esta resposta"}
-                    style={{ background: speaking ? (isDark ? "#143d2e" : "#ccede5") : "transparent", border: speaking ? `1px solid ${isDark ? "#00e5aa" : "#007a55"}` : "none", borderRadius: "4px", cursor: "pointer", fontSize: "12px", padding: "0 3px", color: speaking ? (paused ? "#ffaa00" : "#00e5aa") : isDark ? "#3d6b5e" : "#7aada0" }}
+                    title={speaking ? (paused ? "Retomar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
+                    aria-label={speaking ? (paused ? "Continuar a leitura" : "Pausar a leitura") : "Ouvir esta resposta"}
+                    style={{ ...styles.acaoChat, background: speaking ? (isDark ? "#143d2e" : "#ccede5") : "transparent", borderColor: isDark ? "#00e5aa" : "#007a55", color: speaking ? (paused ? "#ffaa00" : "#00e5aa") : isDark ? "#00e5aa" : "#007a55" }}
                   >
                     {speaking ? (paused ? "▶ Continuar" : "⏸ Pausar") : "🔊 Ouvir"}
                   </button>
                   <button
                     onClick={() => handleExportPdf(message)}
                     title="Baixar esta resposta em PDF"
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: "pointer",
-                      fontSize: "12px",
-                      padding: "0 3px",
-                      color: isDark ? "#3d6b5e" : "#7aada0",
-                    }}
+                    aria-label="Baixar esta resposta em PDF"
+                    style={{ ...styles.acaoChat, background: "transparent", borderColor: isDark ? "#1f5a45" : "#9fd3c6", color: isDark ? "#00e5aa" : "#007a55" }}
                   >
-                    📄
+                    📄 PDF
                   </button>
                   </>)}
                 </div>
@@ -542,6 +518,23 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
 ChatMessage.displayName = "ChatMessage";
 
 const styles = {
+  // Ações da resposta (Copiar/Ouvir/PDF): alvo de toque grande no celular.
+  acaoChat: {
+    minWidth: "48px",
+    minHeight: "48px",
+    padding: "10px 16px",
+    borderRadius: "12px",
+    border: "1px solid",
+    cursor: "pointer",
+    fontSize: "15px",
+    fontWeight: "600",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "6px",
+    touchAction: "manipulation",
+    WebkitTapHighlightColor: "transparent",
+  },
   wrapper: {
     display: "flex",
     alignItems: "flex-end",
