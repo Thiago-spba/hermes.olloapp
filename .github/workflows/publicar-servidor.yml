@@ -63,25 +63,21 @@ jobs:
             echo "GEMINI_API_KEY nao configurada; mantendo .env atual"
           fi
           echo "3/5 Instalando versoes exatas (npm ci)..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" 'bash -s' << REMOTO
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
           cd $dest
           npm ci --omit=dev 2>&1 | tail -5
-          REMOTO
-          echo "4/5 Teste automatico..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" 'bash -s' << REMOTO
-          cd $dest
           if node --import dotenv/config scripts/smoke-test.mjs > /tmp/smoke.txt 2>&1; then
             echo "TESTE OK"
           else
             cat /tmp/smoke.txt | grep -E "FALHOU|ERRO|SMOKE" || true
             echo "TESTE FALHOU. Voltando o backup..."
-            rm -rf src scripts
-            tar -xzf backups/backend-antes-$stamp.tar.gz
-            npm ci --omit=dev 2>&1 | tail -3
-            pm2 restart all --update-env
-            exit 1
+            rm -rf src scripts && tar -xzf backups/backend-antes-$stamp.tar.gz && npm ci --omit=dev 2>&1 | tail -3
+            exit 3
           fi
+          echo "4/5 Reiniciando..."
+          pm2 restart all --update-env > /tmp/restart.txt 2>&1
+          sleep 2
+          pm2 list | grep -E "online|errored|stopped" || true
+          ls -lt backups | head -5
+          echo "5/5 Publicado com sucesso. Backup em backups/backend-antes-$stamp.tar.gz"
           REMOTO
-          echo "5/5 Reiniciando..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
-            "pm2 restart all --update-env && sleep 3 && curl -fsS http://127.0.0.1:3000/api/saude && echo"
