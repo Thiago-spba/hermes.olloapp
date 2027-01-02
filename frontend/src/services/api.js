@@ -318,3 +318,15 @@ export const lerGradeArquivo = async (file) => {
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
   return response.json()
 }
+
+
+// Push da agenda neste aparelho (app fechado/outra tela)
+export const configPush = () => agendaReqPush("/config")
+const agendaReqPush = async (path, opts = {}) => {
+  const headers = await authHeaders(Boolean(opts.body))
+  const response = await fetch(`${API_URL}/api/push${path}`, { ...opts, headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+export const salvarAssinaturaPush = (sub) => agendaReqPush("/assinatura", { method: "POST", body: JSON.stringify(sub) })
+export const removerAssinaturaPush = (endpoint) => agendaReqPush("/assinatura", { method: "DELETE", body: JSON.stringify({ endpoint }) })

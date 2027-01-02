@@ -27,6 +27,7 @@
     "multer": "^2.1.1",
     "node-fetch": "^3.3.2",
     "pdf-parse": "^1.1.1",
-    "unpdf": "^2.2.3"
+    "unpdf": "^2.2.3",
+    "web-push": "^3.6.7"
   }
 }

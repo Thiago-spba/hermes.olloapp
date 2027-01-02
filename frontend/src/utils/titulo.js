@@ -57,8 +57,20 @@ export const gerarTitulo = (messages) => {
     if (t) return encurtar(t, 60);
   }
   const primeira = messages.find((m) => m?.role === "user");
-  if (!primeira) return "Nova conversa";
-  return resumir(primeira.content) || "Nova conversa";
+  const textoUsuario = texto(primeira?.content).trim();
+  if (textoUsuario && textoUsuario !== "[imagem]" && !/^🎙️?\s*Audio$/i.test(textoUsuario)) {
+    return resumir(textoUsuario.replace(/\n*🎙️?\s*Audio$/i, "")) || "Nova conversa";
+  }
+  // Imagem/audio sem texto: usa a primeira linha util da resposta, nunca
+  // grava "Audio" ou "[imagem]" como titulo do historico.
+  const resposta = messages.find(
+    (m) => m?.role === "assistant" && texto(m.content).trim() &&
+      !/^Não há problema sem solução/.test(texto(m.content).trim()),
+  );
+  const linha = texto(resposta?.content)
+    .replace(/\n*⟦VIA:[^⟧]*⟧\s*$/i, "")
+    .split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean);
+  return resumir(linha || "") || "Nova conversa";
 };
 
 export default gerarTitulo;

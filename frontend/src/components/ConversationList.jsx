@@ -3,7 +3,7 @@ import gerarTitulo from "../utils/titulo";
 import { confirmarHermes, avisarHermes } from "../utils/avisos";
 import {
   deleteConversation,
-  finishConversation,
+  updateConversationTitle,
 } from "../services/firestoreService";
 
 const ConversationList = ({
@@ -70,8 +70,9 @@ const ConversationList = ({
       return;
     }
     try {
-      await finishConversation(userId, convId, trimmed);
-      conversations.find((c) => c.id === convId).title = trimmed;
+      await updateConversationTitle(userId, convId, trimmed, "manual");
+      const conv = conversations.find((c) => c.id === convId);
+      if (conv) { conv.title = trimmed; conv.titleSource = "manual"; }
     } catch (err) {
       console.error(err);
     }
