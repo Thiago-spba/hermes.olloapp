@@ -289,6 +289,34 @@ export const transcribeAudio = async (audio, audioMime = "audio/wav") => {
   return typeof data.text === "string" ? data.text.trim() : ""
 }
 
+// Ouvir: áudio gerado no servidor (Gemini TTS pt-BR), devolve o WAV.
+// Erro vem com código claro para a tela avisar; sem voz do aparelho.
+export const gerarAudioVoz = async (texto, signal) => {
+  const headers = await authHeaders(true)
+  let response
+  try {
+    response = await fetch(`${API_URL}/api/voz`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ texto: texto || "" }),
+      signal: signal || AbortSignal.timeout(120000),
+    })
+  } catch (err) {
+    if (err?.name === "AbortError") throw err
+    const erro = new Error("Falha de conexão ao gerar a voz.")
+    erro.code = err?.name === "TimeoutError" ? "TEMPO_LIMITE" : "REDE"
+    throw erro
+  }
+  if (!response.ok) {
+    const corpo = await response.json().catch(() => ({}))
+    const erro = new Error(corpo.error || `Erro ${response.status}`)
+    erro.code = corpo.code || ""
+    erro.status = response.status
+    throw erro
+  }
+  return response.blob()
+}
+
 export const getDiagnosticoQuebraGalho = async () => {
   const headers = await authHeaders(false)
   const response = await fetch(`${API_URL}/api/diagnostico/quebra-galho`, { headers })

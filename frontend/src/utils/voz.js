@@ -1,15 +1,7 @@
-// Botão Ouvir de cada resposta: lê o texto do Hermes em pt-BR usando a
-// voz do aparelho. Sem menu de voz: a voz pt-BR é escolhida aqui, na hora
-// do toque, preferindo a voz natural do Google quando o aparelho oferece
-// (a voz local genérica costuma soar robotizada e arrastada). Frases vão
-// separadas, com pontuação, para a voz respirar entre elas. No Android/PWA
-// fala longa numa utterance só para ou nem começa, e cancel()+speak() no
-// mesmo instante engole a fala: por isso pedaços curtos e pequena espera
-// após cancelar. Erro volta para a tela avisar, nunca falha em silêncio.
-
-export const MAX_PEDACO_FALA = 140;
-export const VELOCIDADE_FALA = 1.04;
-export const TOM_FALA = 1;
+// Botão Ouvir de cada resposta: o áudio vem pronto do servidor
+// (Gemini TTS pt-BR, voz natural). Nada de voz do aparelho, que soava
+// robotizada e arrastada: se o servidor falhar, a tela avisa o motivo e
+// não cai em silêncio nem troca de voz sozinha.
 
 // Símbolos e marcas que a voz leria de forma estranha viram palavras.
 export function prepararParaFala(texto) {
@@ -28,129 +20,77 @@ export function prepararParaFala(texto) {
     .trim();
 }
 
-export function dividirParaFala(texto, max = MAX_PEDACO_FALA) {
-  const limpo = prepararParaFala(texto);
-  if (!limpo) return [];
-  const frases = limpo.match(/[^.!?…]+[.!?…]+["”)]?\s*|[^.!?…]+$/g) || [limpo];
-  const pedacos = [];
-  for (const fraseBruta of frases) {
-    let frase = fraseBruta.trim();
-    // Uma frase por pedaço: juntar frases achata a entonação e arrasta.
-    while (frase.length > max) {
-      const corte = Math.max(frase.lastIndexOf(", ", max), frase.lastIndexOf("; ", max), frase.lastIndexOf(" ", max));
-      const fim = corte > 40 ? corte + 1 : max;
-      const parte = frase.slice(0, fim).trim();
-      pedacos.push(/[.!?…:,;]$/.test(parte) ? parte : `${parte},`);
-      frase = frase.slice(fim).trim();
-    }
-    if (frase) pedacos.push(/[.!?…]$/.test(frase) ? frase : `${frase}.`);
-  }
-  return pedacos;
-}
-
-const ehPtBr = (v) => /^pt[-_]BR(?:$|[-_])/i.test(v?.lang || "");
-
-// Só pt-BR, nunca pt-PT nem outra língua. Entre as pt-BR, a mais natural:
-// voz do Google/rede e nomes "natural/neural" antes da local genérica,
-// que é a que soa robotizada; voz local continua como reserva.
-export function escolherVozPtBr(vozes = []) {
-  const lista = Array.isArray(vozes) ? vozes.filter((v) => v && ehPtBr(v)) : [];
-  if (!lista.length) return null;
-  const pontos = (v) => {
-    const nome = String(v.name || "").toLowerCase();
-    let p = 0;
-    if (nome.includes("google")) p += 50;
-    if (/natural|neural|premium|enhanced|wavenet/.test(nome)) p += 40;
-    if (!v.localService) p += 10;
-    if (v.default) p += 5;
-    if (/espeak|compact|robot/.test(nome)) p -= 60;
-    return p;
-  };
-  return [...lista].sort((a, b) => pontos(b) - pontos(a))[0];
-}
-
 export function mensagemErroVoz(codigo) {
   switch (codigo) {
-    case "sem-suporte":
-      return "Este aparelho/navegador não tem voz de saída. Abra o Hermes no Chrome atualizado.";
-    case "sem-voz":
-      return "Nenhuma voz em português do Brasil encontrada. Nas configurações do Android, instale a voz pt-BR do Google e toque em Ouvir de novo.";
-    case "not-allowed":
-    case "audio-busy":
-      return "O Android bloqueou a voz agora. Toque em Ouvir de novo, com o volume de mídia ligado.";
-    case "network":
-      return "A voz do aparelho precisa de internet e falhou. Confira a conexão e toque em Ouvir de novo.";
-    case "synthesis-failed":
-    case "synthesis-unavailable":
-      return "O aparelho não conseguiu falar. Confira se há voz em português do Brasil instalada no Android.";
+    case "SEM_CHAVE":
+      return "A voz do servidor não está configurada. Avise o Thiago.";
+    case "LIMITE":
+      return "A voz gratuita bateu o limite agora. Espere um pouco e toque em Ouvir de novo.";
+    case "LIMITE_USO":
+      return "Muitas leituras seguidas. Espere um pouco e toque em Ouvir de novo.";
+    case "TEXTO_LONGO":
+      return "Esta resposta é longa demais para ouvir de uma vez.";
+    case "SEM_TEXTO":
+      return "Não há texto nesta resposta para ouvir.";
+    case "TEMPO_LIMITE":
+      return "A voz demorou demais para gerar. Toque em Ouvir de novo.";
+    case "REDE":
+      return "Sem conexão com o servidor da voz. Confira a internet e toque em Ouvir de novo.";
+    case "REPRODUCAO":
+      return "O celular bloqueou a reprodução agora. Toque em Ouvir de novo, com o volume de mídia ligado.";
     default:
-      return "Não consegui falar agora. Toque em Ouvir de novo; se repetir, confira a voz em português do Brasil nas configurações do Android.";
+      return "Não consegui gerar a voz agora. Toque em Ouvir de novo.";
   }
 }
 
-const synthPadrao = () => (typeof window !== "undefined" ? window.speechSynthesis : null);
-const utterancePadrao = () => (typeof SpeechSynthesisUtterance !== "undefined" ? SpeechSynthesisUtterance : null);
+// Um áudio por vez no app inteiro: tocar Ouvir em outra resposta para o
+// anterior em vez de duas vozes juntas.
+let reprodutorAtual = null;
 
-export function falarTexto(texto, {
-  synth = synthPadrao(),
-  Utterance = utterancePadrao(),
-  velocidade = VELOCIDADE_FALA,
-  onInicio,
-  onFim,
+export function pararAudioAtual() {
+  reprodutorAtual?.parar();
+}
+
+// Toca o WAV gerado no servidor. Devolve controle com pausar/continuar/parar
+// e avisa a tela em cada mudança (falando, pausado, fim, erro).
+export function tocarAudioServidor(blob, {
+  AudioImpl = typeof Audio !== "undefined" ? Audio : null,
+  criarUrl = (b) => URL.createObjectURL(b),
+  revogarUrl = (u) => URL.revokeObjectURL(u),
+  onEstado,
   onErro,
-  agendar = (fn, ms) => setTimeout(fn, ms),
 } = {}) {
-  const pedacos = dividirParaFala(texto);
-  if (!pedacos.length) return { ok: false, erro: "sem-texto" };
-  if (!synth?.speak || !Utterance) {
-    onErro?.("sem-suporte");
-    return { ok: false, erro: "sem-suporte" };
+  if (!AudioImpl || !blob) {
+    onErro?.("REPRODUCAO");
+    return null;
   }
-  // Vozes chegam aos poucos no Android: se a lista ainda está vazia, espera
-  // o voiceschanged (com limite) antes de decidir; sem voz pt-BR, avisa.
-  const tentar = (esperou) => {
-    const todas = synth.getVoices?.() || [];
-    const voz = escolherVozPtBr(todas);
-    if (!voz && todas.length === 0 && !esperou && "onvoiceschanged" in synth) {
-      let feito = false;
-      const seguir = () => { if (!feito) { feito = true; tentar(true); } };
-      synth.onvoiceschanged = seguir;
-      agendar(seguir, 800);
-      return;
-    }
-    if (!voz) { onErro?.("sem-voz"); return; }
-    let restantes = pedacos.length;
-    let falhou = false;
-    const falarPedacos = () => {
-      for (const pedaco of pedacos) {
-        const u = new Utterance(pedaco);
-        u.voice = voz;
-        u.lang = "pt-BR";
-        u.rate = velocidade;
-        u.pitch = TOM_FALA;
-        u.volume = 1;
-        u.onstart = () => onInicio?.();
-        u.onend = () => { restantes -= 1; if (restantes <= 0 && !falhou) onFim?.(); };
-        u.onerror = (e) => {
-          const codigo = e?.error || "desconhecido";
-          if (codigo === "interrupted" || codigo === "canceled") return;
-          if (!falhou) { falhou = true; onErro?.(codigo); }
-        };
-        synth.speak(u);
-      }
-    };
-    // Cancelar e falar no mesmo instante engole a fala no Chrome Android.
-    if (synth.speaking || synth.pending) {
-      synth.cancel();
-      agendar(falarPedacos, 80);
-    } else {
-      falarPedacos();
-    }
+  pararAudioAtual();
+  const url = criarUrl(blob);
+  const audio = new AudioImpl(url);
+  let encerrado = false;
+  const encerrar = (estado) => {
+    if (encerrado) return;
+    encerrado = true;
+    if (reprodutorAtual === controle) reprodutorAtual = null;
+    try { audio.pause(); } catch { /* já parado */ }
+    revogarUrl(url);
+    onEstado?.(estado);
   };
-  tentar(false);
-  return { ok: true, pedacos: pedacos.length };
-}
-
-export function pararFala(synth = synthPadrao()) {
-  try { synth?.cancel(); } catch { /* sem voz */ }
+  const controle = {
+    pausar() { audio.pause(); onEstado?.("pausado"); },
+    continuar() {
+      const p = audio.play();
+      if (p?.catch) p.catch(() => { onErro?.("REPRODUCAO"); encerrar("parado"); });
+      onEstado?.("falando");
+    },
+    parar() { encerrar("parado"); },
+    get encerrado() { return encerrado; },
+  };
+  audio.onended = () => encerrar("fim");
+  audio.onerror = () => { onErro?.("REPRODUCAO"); encerrar("parado"); };
+  reprodutorAtual = controle;
+  onEstado?.("falando");
+  const p = audio.play();
+  if (p?.catch) p.catch(() => { onErro?.("REPRODUCAO"); encerrar("parado"); });
+  return controle;
 }
