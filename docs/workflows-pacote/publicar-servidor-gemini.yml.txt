@@ -1,7 +1,7 @@
 # Publica o backend do Hermes no servidor Oracle.
 # Mesmo desenho do deploy-servidor.ps1: backup -> copia -> instala versoes
-# exatas -> teste automatico -> so reinicia se o teste passar.
-# Roda quando o ramo "publicar-servidor" recebe um envio e SO continua depois
+# exatas -> sincroniza a chave do OpenRouter e a chave do Gemini no .env ->
+# Roda quando o ramo "publicar-servidor" recebe um envio, e SO continua depois
 # que o aprovador do ambiente "producao" (Thiago) clicar em Aprovar no GitHub.
 name: Publicar servidor (Hermes)
 
@@ -40,44 +40,44 @@ jobs:
           stamp=$(date +%Y%m%d-%H%M%S)
           echo "1/5 Fazendo backup no servidor..."
           ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
-            "cd $dest && mkdir -p ../backups && tar czf ../backups/deploy-$stamp.tgz src scripts package.json package-lock.json 2>/dev/null; ls ../backups | tail -n 3"
-          echo "2/5 Copiando arquivos..."
+            "cd $dest && mkdir -p backups && tar -czf backups/backend-antes-$stamp.tar.gz --exclude=./node_modules --exclude=./backups --exclude=./.env . && ls -lh backups/backend-antes-$stamp.tar.gz"
+          echo "2/5 Copiando backend..."
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
             backend/package.json backend/package-lock.json "$HERMES_SRV:$dest/"
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
             backend/src backend/scripts "$HERMES_SRV:$dest/"
-          echo "Sincronizando OPENROUTER_API_KEY (valor nao exibido)..."
+          echo "Sincronizando OPENROUTER no .env..."
           if [ -n "$OPENROUTER_API_KEY" ]; then
             printf '%s\n' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
               -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
               "bash $dest/scripts/atualizar-openrouter-env.sh $dest/.env"
           else
-            echo "OPENROUTER_API_KEY nao configurada no GitHub Secrets; .env do servidor mantido."
+            echo "OPENROUTER_API_KEY nao configurada; mantendo .env atual"
           fi
-          echo "Sincronizando GEMINI_API_KEY (valor nao exibido)..."
+          echo "Sincronizando GEMINI no .env..."
           if [ -n "$GEMINI_API_KEY" ]; then
             printf '%s\n' "$GEMINI_API_KEY" | ssh -i ~/.ssh/hermes.key \
               -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
               "bash $dest/scripts/atualizar-gemini-env.sh $dest/.env"
           else
-            echo "GEMINI_API_KEY nao configurada no GitHub Secrets; .env do servidor mantido."
+            echo "GEMINI_API_KEY nao configurada; mantendo .env atual"
           fi
-          echo "3/5 Instalando versoes exatas e testando..."
+          echo "3/5 Instalando versoes exatas (npm ci)..."
           ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
           cd $dest
-          npm ci --omit=dev 2>&1 | tail -n 2
-          if node --import dotenv/config scripts/smoke-test.mjs 2>&1 | grep -v injected | tee /tmp/smoke.txt | tail -n 25 | grep -q "TUDO OK"; then
+          npm ci --omit=dev 2>&1 | tail -5
+          if node --import dotenv/config scripts/smoke-test.mjs > /tmp/smoke.txt 2>&1; then
             echo "TESTE OK"
           else
-            cat /tmp/smoke.txt | grep -E "FALHA|RESULTADO"
-            echo "TESTE FALHOU - voltando ao backup anterior"
-            rm -rf src scripts && tar xzf ../backups/deploy-$stamp.tgz && npm ci --omit=dev 2>&1 | tail -n 1
+            cat /tmp/smoke.txt | grep -E "FALHOU|ERRO|SMOKE" || true
+            echo "TESTE FALHOU. Voltando o backup..."
+            rm -rf src scripts && tar -xzf backups/backend-antes-$stamp.tar.gz && npm ci --omit=dev 2>&1 | tail -3
             exit 3
           fi
           echo "4/5 Reiniciando..."
-          pm2 restart all --update-env > /dev/null 2>&1
+          pm2 restart all --update-env > /tmp/restart.txt 2>&1
           sleep 2
-          pm2 list | grep -E "online|errored"
-          ls ../backups/deploy-*.tgz | head -n -5 | xargs -r rm -f
-          echo "5/5 Publicado com sucesso."
+          pm2 list | grep -E "online|errored|stopped" || true
+          ls -lt backups | head -5
+          echo "5/5 Publicado com sucesso. Backup em backups/backend-antes-$stamp.tar.gz"
           REMOTO

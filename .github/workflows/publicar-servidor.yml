@@ -43,7 +43,7 @@ jobs:
             "cd $dest && mkdir -p backups && tar -czf backups/backend-antes-$stamp.tar.gz --exclude=./node_modules --exclude=./backups --exclude=./.env . && ls -lh backups/backend-antes-$stamp.tar.gz"
           echo "2/5 Copiando backend..."
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
-            backend/package.json backend/package-lock.json backend/teste-fumaca.js "$HERMES_SRV:$dest/"
+            backend/package.json backend/package-lock.json "$HERMES_SRV:$dest/"
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
             backend/src backend/scripts "$HERMES_SRV:$dest/"
           echo "Sincronizando OPENROUTER no .env..."
