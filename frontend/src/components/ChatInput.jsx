@@ -503,8 +503,8 @@ const CameraModal = ({ onCapture, onClose, isDark }) => {
 const VISION_MODELS = ["thiago-analiza", "thiago-quebra-galho", "thiago-doutor", "thiago-especialista", "thiago-supremo"];
 const MAX_IMAGES = 5;
 
-const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
-  const [text, setText] = useState(() => { try { return localStorage.getItem(CHAVES_PREFERENCIAS.rascunho) || ""; } catch { return ""; } });
+const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false }) => {
+  const [text, setText] = useState(() => { if (anonymous) return ""; try { return localStorage.getItem(CHAVES_PREFERENCIAS.rascunho) || ""; } catch { return ""; } });
   const [attachedFiles, setAttachedFiles] = useState([]);
   const [attachedAudio, setAttachedAudio] = useState(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -517,7 +517,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
   const [showRAGCard, setShowRAGCard] = useState(false);
   const textareaRef = useRef(null);
   useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.base, useRAG); }, [useRAG]);
-  useEffect(() => { try { text ? localStorage.setItem(CHAVES_PREFERENCIAS.rascunho, text) : localStorage.removeItem(CHAVES_PREFERENCIAS.rascunho); } catch { /* rascunho é opcional */ } }, [text]);
+  useEffect(() => { if (anonymous) return; try { text ? localStorage.setItem(CHAVES_PREFERENCIAS.rascunho, text) : localStorage.removeItem(CHAVES_PREFERENCIAS.rascunho); } catch { /* rascunho é opcional */ } }, [text, anonymous]);
 
   useEffect(() => {
     const handleDragOver = (e) => {
@@ -625,7 +625,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
       avisarHermes({ titulo: "Esta IA não lê imagem", texto: "Não vou trocar sozinho para uma IA paga.\nGrátis: Thiago Analiza ou Quebra-Galho.\nPago: Thiago Doutor, Especialista ou Supremo." });
       return;
     }
-    onSend(trimmed, attachedFiles, attachedAudio, useRAG);
+    onSend(trimmed, attachedFiles, attachedAudio, anonymous ? false : useRAG);
     setText("");
     setAttachedFiles([]);
     setAttachedAudio(null);

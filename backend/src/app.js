@@ -9,6 +9,7 @@ import { initializeApp, cert } from 'firebase-admin/app'
 import corsMiddleware from './middleware/cors.js'
 import verifySupremoRoutes from './routes/verifySupremo.js'
 import chatRoutes from './routes/chat.js'
+import agendaRoutes from './routes/agenda.js'
 import transcribeRoutes from './routes/transcribe.js'
 import db, { initDatabase, saveKnowledge, getKnowledgeList, updateKnowledge, deleteKnowledge as dbDeleteKnowledge, clearKnowledge as dbClearKnowledge } from './services/database.js'
 import { checkOllamaHealth, gerarTituloResumo } from './services/ollama.js'
@@ -54,6 +55,7 @@ app.use('/api/auth/verify-supremo', rateLimit({
 }))
 app.use('/api/auth', verifySupremoRoutes)
 app.use('/api/chat', chatRoutes)
+app.use('/api/agenda', agendaRoutes)
 app.use('/api/transcribe', transcribeRoutes)
 
 // Titulo da conversa como resumo do assunto (uma chamada curta ao Jr,

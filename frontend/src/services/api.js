@@ -27,7 +27,7 @@ const authHeaders = async (json = false) => {
   return headers
 }
 
-export const sendMessage = async (message, history = [], images = [], onToken = null, audio = null, audioMime = null, modelKey = "auto", studyMode = false, useRAG = false, projectContext = "", humanizeMode = "off", aulaMode = false, ajudanteMode = false) => {
+export const sendMessage = async (message, history = [], images = [], onToken = null, audio = null, audioMime = null, modelKey = "auto", studyMode = false, useRAG = false, projectContext = "", humanizeMode = "off", aulaMode = false, ajudanteMode = false, anonymous = false) => {
   const headers = await authHeaders(true)
   const response = await fetch(`${API_URL}/api/chat`, {
     method: "POST",
@@ -45,6 +45,7 @@ export const sendMessage = async (message, history = [], images = [], onToken = 
       humanizeMode,
       aulaMode: aulaMode || false,
       ajudanteMode: ajudanteMode || false,
+      anonymous: anonymous === true,
       ...(projectContext && { projectContext }),
     }),
   })
@@ -277,6 +278,29 @@ export const transcribeAudio = async (audio, audioMime = "audio/wav") => {
 export const getDiagnosticoQuebraGalho = async () => {
   const headers = await authHeaders(false)
   const response = await fetch(`${API_URL}/api/diagnostico/quebra-galho`, { headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+
+// Agenda de compromissos do proprio usuario
+const agendaReq = async (path, opts = {}) => {
+  const headers = await authHeaders(Boolean(opts.body))
+  const response = await fetch(`${API_URL}/api/agenda${path}`, { ...opts, headers })
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
+  return response.json()
+}
+export const listarAgenda = () => agendaReq("")
+export const criarCompromisso = (c) => agendaReq("", { method: "POST", body: JSON.stringify(c) })
+export const editarCompromisso = (id, c) => agendaReq(`/${id}`, { method: "PUT", body: JSON.stringify(c) })
+export const acaoCompromisso = (id, acao) => agendaReq(`/${id}/acao`, { method: "POST", body: JSON.stringify({ acao }) })
+export const excluirCompromisso = (id) => agendaReq(`/${id}`, { method: "DELETE" })
+
+// Minha grade: foto/PDF/texto direto, devolve texto para conferir antes de salvar
+export const lerGradeArquivo = async (file) => {
+  const headers = await authHeaders(false)
+  const formData = new FormData()
+  formData.append("arquivo", file)
+  const response = await fetch(`${API_URL}/api/chat/grade/arquivo`, { method: "POST", headers, body: formData })
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Erro ${response.status}`)
   return response.json()
 }

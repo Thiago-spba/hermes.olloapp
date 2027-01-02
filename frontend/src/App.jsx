@@ -18,7 +18,8 @@ import AjudanteGrade from "./components/AjudanteGrade";
 import PerfilUsuario from "./components/PerfilUsuario";
 import useChat from "./hooks/useChat";
 import useConversation from "./hooks/useConversation";
-import { checkHealth, getPerfil } from "./services/api";
+import { checkHealth, getPerfil, listarAgenda, acaoCompromisso } from "./services/api";
+import Agenda, { AgendaPopup } from "./components/Agenda";
 
 const WelcomeScreen = ({ isDark }) => {
   const [greeting, setGreeting] = useState("");
@@ -188,6 +189,9 @@ const App = () => {
   useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.aula, aulaMode); }, [aulaMode]);
   useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.ajudante, ajudanteMode); }, [ajudanteMode]);
   const [showGrade, setShowGrade] = useState(false);
+  const [showAgenda, setShowAgenda] = useState(false);
+  const [anonymous, setAnonymous] = useState(false);
+  const [compromissoVencido, setCompromissoVencido] = useState(null);
   const [showPerfil, setShowPerfil] = useState(false);
   const fecharPerfil = () => {
     if (user) localStorage.setItem("hermes-perfil-visto-" + user.uid, "1");
@@ -255,7 +259,7 @@ const App = () => {
     changeModel,
     activeProject,
     setActiveProject,
-  } = useChat(studyMode, humanizeMode, aulaMode, ajudanteMode);
+  } = useChat(studyMode, humanizeMode, aulaMode, ajudanteMode, anonymous);
   const showWelcomeScreen =
     !isLoading && messages.filter((m) => m.role === "user").length === 0;
 
@@ -362,7 +366,7 @@ const App = () => {
   }, [user, resumeSavedConversation, loadMessages, scrollToBottomInstant]);
 
   useEffect(() => {
-    if (!userId || isLoading) return;
+    if (!userId || isLoading || anonymous) return;
     const assistantMsgs = messages.filter(
       (m) => m.role === "assistant" && m.content,
     );
@@ -377,7 +381,7 @@ const App = () => {
       lastAssistantCountRef.current = current;
       await onMessagesUpdate(messages);
     }, 1500);
-  }, [isLoading, messages, userId, onMessagesUpdate]);
+  }, [isLoading, messages, userId, onMessagesUpdate, anonymous]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -400,9 +404,35 @@ const App = () => {
     return () => clearInterval(interval);
   }, []);
 
+  const verificarAgenda = useCallback(async () => {
+    if (!user) return;
+    try {
+      const r = await listarAgenda();
+      const vencido = (r.vencidos || [])[0] || null;
+      setCompromissoVencido((atual) => atual?.id === vencido?.id ? atual : vencido);
+      if (vencido && typeof Notification !== "undefined" && Notification.permission === "granted" && document.visibilityState !== "visible") {
+        try { new Notification("Hermes · compromisso", { body: vencido.title }); } catch {}
+      }
+    } catch {}
+  }, [user]);
+  useEffect(() => {
+    if (!user) return undefined;
+    verificarAgenda();
+    const t = setInterval(verificarAgenda, 60000);
+    const voltar = () => { if (document.visibilityState === "visible") verificarAgenda(); };
+    document.addEventListener("visibilitychange", voltar);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); };
+  }, [user, verificarAgenda]);
+  const responderCompromisso = async (item, acao) => {
+    setCompromissoVencido(null);
+    try { await acaoCompromisso(item.id, acao); } catch {}
+    verificarAgenda();
+  };
+
   const toggleTheme = () => setIsDark((prev) => !prev);
   const handleLogout = async () => {
     await signOut(auth);
+    setAnonymous(false);
     clearChat();
     localStorage.removeItem("hermes-conv-id");
   };
@@ -411,7 +441,15 @@ const App = () => {
     setShowHistory(true);
   };
 
+  const alternarAnonima = (ligar) => {
+    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
+    setAnonymous(ligar);
+    lastAssistantCountRef.current = 0;
+    clearChat();
+    setShowHistory(false);
+  };
   const handleSelectConversation = async (conv) => {
+    setAnonymous(false);
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
     const msgs = await resumeConversation(conv.id);
     if (msgs && msgs.length > 0) {
@@ -427,6 +465,7 @@ const App = () => {
   const handleNewConversation = async () => {
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
     lastAssistantCountRef.current = 0;
+    if (anonymous) { clearChat(); setShowHistory(false); return; }
     await finishAndStartNew(messages);
     clearChat();
     setShowHistory(false);
@@ -519,6 +558,8 @@ const App = () => {
         />
       )}
       {showGrade && <AjudanteGrade isDark={isDark} onClose={() => setShowGrade(false)} />}
+      {showAgenda && <Agenda onClose={() => setShowAgenda(false)} onMudou={verificarAgenda} />}
+      <AgendaPopup item={compromissoVencido} onAcao={responderCompromisso} />
       {showPerfil && <PerfilUsuario isDark={isDark} onClose={fecharPerfil} onToggleTheme={toggleTheme} />}
       {showNotebook && (
         <NotebookPanel
@@ -537,7 +578,7 @@ const App = () => {
       {trocaPendente && (
         <PrivacyCard
           modelKey={trocaPendente.key}
-          humanizeMode={humanizeMode}
+          humanizeMode={anonymous ? "off" : humanizeMode}
           isDark={isDark}
           onConfirm={confirmarTrocaIA}
           onCancel={() => setTrocaPendente(null)}
@@ -562,13 +603,23 @@ const App = () => {
           onToggleAjudanteMode={(v) => { setAjudanteMode(v); if (v) setAulaMode(false); }}
           onGradeClick={() => setShowGrade(true)}
           onPerfilClick={() => setShowPerfil(true)}
+          onAgendaClick={() => setShowAgenda(true)}
+          anonymous={anonymous}
+          onToggleAnonymous={alternarAnonima}
           docMode={docMode}
           onToggleDocMode={toggleDocMode}
           humanizeMode={humanizeMode}
           onChangeHumanizeMode={setHumanizeMode}
         />
       </div>
-      {activeProject && (
+      {anonymous && (
+        <div className="hermes-print-hide" style={{ ...styles.studyBanner, backgroundColor: isDark ? "#171238" : "#ece9ff", borderColor: "#7c6cff", color: isDark ? "#c7cdf5" : "#443a75" }}>
+          <span>🕶️</span><span style={{ fontWeight: 700 }}>Conversa anônima</span>
+          <span style={{ opacity: .85 }}>Não salva no histórico, sem memória, Base, projeto, grade ou Humanizar. Ao sair, some.</span>
+          <button onClick={() => alternarAnonima(false)} style={styles.studyBannerClose}>Encerrar</button>
+        </div>
+      )}
+      {activeProject && !anonymous && (
         <div
           className="hermes-print-hide"
           style={{
@@ -665,7 +716,7 @@ const App = () => {
           <>
             {messages.map((message, idx) => (
               <div key={message.id}>
-                <ChatMessage message={message} isDark={isDark} docMode={docMode} ajudanteMode={ajudanteMode} podeEscolher={idx === messages.length - 1 && !isLoading} onEscolherIA={handleEscolherIA} />
+                <ChatMessage message={message} isDark={isDark} docMode={docMode} ajudanteMode={anonymous ? false : ajudanteMode} podeEscolher={idx === messages.length - 1 && !isLoading} onEscolherIA={handleEscolherIA} />
               </div>
             ))}
             {isLoading && (
@@ -809,6 +860,8 @@ const App = () => {
           />
         )}
         <ChatInput
+          key={anonymous ? "anonima" : "normal"}
+          anonymous={anonymous}
           onSend={handleSendMessage}
           isLoading={isLoading}
           isDark={isDark}

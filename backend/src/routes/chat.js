@@ -5,6 +5,8 @@ import { chatStream, extractMemoryFacts, normalizeStyle, MARCADOR_ESCOLHER_IA, V
 import { transcribeAudio } from "../services/whisper.js"
 import { saveMessage, getMemoryAsText, saveMemory, getMemory, getHistory, clearHistory, getGrade, saveGrade, getPerfil, savePerfil, deletePerfil } from "../services/database.js"
 import { buscarNaBase } from "../services/baseConhecimento.js"
+import multer from "multer"
+import { extractPdfText } from "../services/pdfService.js"
 
 const router = Router()
 
@@ -35,12 +37,13 @@ REGRAS DO AJUDANTE:
 
 router.post("/", auth, validateChat, async (req, res) => {
   try {
-    const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, humanizeMode, aulaMode, ajudanteMode } = req.body
+    const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, humanizeMode, aulaMode, ajudanteMode, anonymous } = req.body
+    const anonimo = anonymous === true
     const userId = req.user.id
     let finalMessage = message || ""
     let messageForHistory = message || ""
 
-    if (finalMessage.startsWith("/lembrar ")) {
+    if (!anonimo && finalMessage.startsWith("/lembrar ")) {
       const fact = finalMessage.slice(9).trim()
       const [key, ...rest] = fact.split(":")
       if (key && rest.length) {
@@ -82,14 +85,14 @@ router.post("/", auth, validateChat, async (req, res) => {
     const ehQuebraGalho = modelKey === "thiago-quebra-galho"
     // Privacidade do Quebra-Galho: ele recebe so a conversa digitada.
     // Base, projeto e grade do ajudante nao acompanham a pergunta.
-    const usarBase = Boolean(useRAG) && !ehQuebraGalho
-    const contextoProjeto = ehQuebraGalho ? "" : projectContext
-    const usarAjudante = Boolean(ajudanteMode) && !ehQuebraGalho
+    const usarBase = Boolean(useRAG) && !ehQuebraGalho && !anonimo
+    const contextoProjeto = ehQuebraGalho || anonimo ? "" : projectContext
+    const usarAjudante = Boolean(ajudanteMode) && !ehQuebraGalho && !anonimo
     // Compatibilidade: clientes antigos mandam so humanize=true (= gratuito).
     const modoHumanizar = ["free", "same"].includes(humanizeMode)
       ? humanizeMode
       : (humanize ? "free" : "off")
-    const usarHumanizar = modoHumanizar !== "off" && !ehQuebraGalho
+    const usarHumanizar = modoHumanizar !== "off" && !ehQuebraGalho && !anonimo
 
     // Base de conhecimento SÓ quando o botão estiver ligado (useRAG).
     // Antes ela entrava em toda pergunta com 8 pedaços grandes, mesmo
@@ -108,10 +111,10 @@ router.post("/", auth, validateChat, async (req, res) => {
       finalMessage = `${finalMessage}\n\n${montarContextoAjudante(userId)}`
     }
 
-    const memory = ehQuebraGalho ? null : getMemoryAsText(userId)
-    const perfil = getPerfil(userId)
+    const memory = ehQuebraGalho || anonimo ? null : getMemoryAsText(userId)
+    const perfil = anonimo ? null : getPerfil(userId)
 
-    if (finalMessage) saveMessage(userId, "user", messageForHistory || "[Audio enviado]")
+    if (!anonimo && finalMessage) saveMessage(userId, "user", messageForHistory || "[Audio enviado]")
 
     const sessionHistory = Array.isArray(frontendHistory)
       ? frontendHistory
@@ -176,7 +179,7 @@ router.post("/", auth, validateChat, async (req, res) => {
     }
 
     const responseToSave = fullResponse
-    saveMessage(userId, "assistant", responseToSave)
+    if (!anonimo) saveMessage(userId, "assistant", responseToSave)
     res.write(`data: ${JSON.stringify({ done: true, modelKey: modelKey || "auto" })}
 
 `)
@@ -184,7 +187,7 @@ router.post("/", auth, validateChat, async (req, res) => {
 
     // Extracao de memoria roda em background, exceto no Quebra-Galho:
     // conversa gratuita nao vira memoria salva nem passa por outra IA.
-    if (!ehQuebraGalho && message && responseToSave && !imageList.length) {
+    if (!anonimo && !ehQuebraGalho && message && responseToSave && !imageList.length) {
       extractMemoryFacts(message, responseToSave.replace(VIA_RE, "")).then(facts => {
         for (const fact of facts) {
           if (fact.key && fact.value) {
@@ -226,6 +229,35 @@ router.put("/grade", auth, (req, res) => {
     res.json({ ok: true })
   } catch (error) {
     res.status(500).json({ error: "Erro ao salvar a grade." })
+  }
+})
+
+
+// Minha grade direto: foto/PDF/texto viram texto para o usuario conferir
+// antes de salvar. Foto usa Analiza (gratis, le imagem), sem memoria/base.
+router.post("/grade/arquivo", auth, multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } }).single("arquivo"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "Arquivo não enviado." })
+    const tipo = req.file.mimetype || ""
+    const nome = (req.file.originalname || "").toLowerCase()
+    let texto = ""
+    if (tipo === "application/pdf" || nome.endsWith(".pdf")) {
+      texto = await extractPdfText(req.file.buffer.toString("base64"))
+    } else if (tipo.startsWith("text/") || nome.endsWith(".txt")) {
+      texto = req.file.buffer.toString("utf8")
+    } else if (tipo.startsWith("image/")) {
+      const prompt = "Transcreva esta grade de aulas em texto limpo, por dia da semana e horario (dia, horario, turma, materia). Nao invente nada: se algo estiver ilegivel, escreva [?] no lugar. Responda so a grade transcrita."
+      for await (const token of chatStream(prompt, [], [`data:${tipo};base64,${req.file.buffer.toString("base64")}`], "thiago-analiza", null, false, false, null)) texto += token
+      texto = texto.replace(VIA_RE, "").split(MARCADOR_ESCOLHER_IA).join("").trim()
+    } else {
+      return res.status(400).json({ error: "Formato não aceito. Use foto, PDF ou texto." })
+    }
+    texto = String(texto || "").trim().slice(0, 8000)
+    if (!texto) return res.status(422).json({ error: "Não consegui ler a grade nesse arquivo. Tente uma foto mais nítida." })
+    res.json({ ok: true, grade: texto })
+  } catch (error) {
+    console.error("Erro grade arquivo:", error.message)
+    res.status(500).json({ error: "Não consegui ler esse arquivo. Tente de novo." })
   }
 })
 
