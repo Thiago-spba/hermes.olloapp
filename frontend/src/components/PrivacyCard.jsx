@@ -1,9 +1,10 @@
 import { MODELS } from "../services/api";
 import { avisoPrivacidadeIA } from "../utils/privacidadeIA";
+import { textoHumanizar } from "../utils/humanizar";
 
 // Card profissional do Hermes: aparece somente na troca de IA, nao e
 // editavel e nao grava preferencia nenhuma. Confirmar troca; cancelar mantem.
-const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
+const PrivacyCard = ({ modelKey, humanizeMode = "off", isDark, onConfirm, onCancel }) => {
   const aviso = avisoPrivacidadeIA(modelKey);
   const modelo = MODELS[modelKey];
   if (!aviso || !modelo) return null;
@@ -77,6 +78,9 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
               <strong>📷 Imagem:</strong> {aviso.imagem}
             </p>
           )}
+          <p style={{ margin: "12px 0 0", fontSize: "13px", lineHeight: 1.5 }}>
+            <strong>✍️ Humanizar:</strong> {textoHumanizar(humanizeMode, modelKey)}
+          </p>
           <p style={{
             margin: "13px 0 0", padding: "11px 12px", borderRadius: "12px",
             background: isDark ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.72)",

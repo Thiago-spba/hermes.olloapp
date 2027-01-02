@@ -23,7 +23,7 @@ export default class ErrorBoundary extends Component {
         "hermes-model",
         "hermes-theme",
         "hermes-doc-mode",
-        "hermes-humanize",
+        "hermes-humanize", "hermes-humanize-mode",
         "hermes-doc-title",
         "hermes-rate",
         "hermes-fontsize",

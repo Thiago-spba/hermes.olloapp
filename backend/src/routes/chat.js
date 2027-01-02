@@ -35,7 +35,7 @@ REGRAS DO AJUDANTE:
 
 router.post("/", auth, validateChat, async (req, res) => {
   try {
-    const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, aulaMode, ajudanteMode } = req.body
+    const { message, images, audio, audioMime, modelKey, history: frontendHistory, studyMode, useRAG, projectContext, humanize, humanizeMode, aulaMode, ajudanteMode } = req.body
     const userId = req.user.id
     let finalMessage = message || ""
     let messageForHistory = message || ""
@@ -85,7 +85,11 @@ router.post("/", auth, validateChat, async (req, res) => {
     const usarBase = Boolean(useRAG) && !ehQuebraGalho
     const contextoProjeto = ehQuebraGalho ? "" : projectContext
     const usarAjudante = Boolean(ajudanteMode) && !ehQuebraGalho
-    const usarHumanizar = Boolean(humanize) && !ehQuebraGalho
+    // Compatibilidade: clientes antigos mandam so humanize=true (= gratuito).
+    const modoHumanizar = ["free", "same"].includes(humanizeMode)
+      ? humanizeMode
+      : (humanize ? "free" : "off")
+    const usarHumanizar = modoHumanizar !== "off" && !ehQuebraGalho
 
     // Base de conhecimento SÓ quando o botão estiver ligado (useRAG).
     // Antes ela entrava em toda pergunta com 8 pedaços grandes, mesmo
@@ -143,9 +147,9 @@ router.post("/", auth, validateChat, async (req, res) => {
       const via = (fullResponse.match(VIA_RE) || []).join("")
       if (via) fullResponse = fullResponse.replace(VIA_RE, "").trimEnd()
 
-      // FASE 2: normaliza via Groq com streaming e repassa tokens ao frontend
+      // FASE 2: humaniza no modo escolhido (gratis ou mesma IA) com streaming e repassa tokens ao frontend
       let normalizedResponse = ""
-      for await (const token of normalizeStyle(fullResponse)) {
+      for await (const token of normalizeStyle(fullResponse, { mode: modoHumanizar, modelKey: modelKey || "thiago-jr" })) {
         normalizedResponse += token
         res.write(`data: ${JSON.stringify({ token })}
 
