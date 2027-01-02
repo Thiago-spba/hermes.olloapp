@@ -7,6 +7,8 @@ import DiagnosticoQuebraGalho from "./DiagnosticoQuebraGalho";
 import { ehArquivoAudio, erroAudioArquivo, mergeTranscript, mimeAudioArquivo } from "../utils/transcription";
 import { transcribeAudio } from "../services/api";
 import { avisarHermes } from "../utils/avisos";
+import ChaveLigaDesliga from "./ChaveLigaDesliga";
+import { CHAVES_PREFERENCIAS, lerBooleano, salvarBooleano } from "../utils/preferencias";
 
 // ✅ ECG animado ocupando toda a largura do campo
 const Heartbeat = ({ isDark }) => {
@@ -502,7 +504,7 @@ const VISION_MODELS = ["thiago-analiza", "thiago-quebra-galho", "thiago-doutor",
 const MAX_IMAGES = 5;
 
 const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => { try { return localStorage.getItem(CHAVES_PREFERENCIAS.rascunho) || ""; } catch { return ""; } });
   const [attachedFiles, setAttachedFiles] = useState([]);
   const [attachedAudio, setAttachedAudio] = useState(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -511,9 +513,11 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
   const [showCamera, setShowCamera] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [showDiagnostico, setShowDiagnostico] = useState(false);
-  const [useRAG, setUseRAG] = useState(false);
+  const [useRAG, setUseRAG] = useState(() => lerBooleano(localStorage, CHAVES_PREFERENCIAS.base));
   const [showRAGCard, setShowRAGCard] = useState(false);
   const textareaRef = useRef(null);
+  useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.base, useRAG); }, [useRAG]);
+  useEffect(() => { try { text ? localStorage.setItem(CHAVES_PREFERENCIAS.rascunho, text) : localStorage.removeItem(CHAVES_PREFERENCIAS.rascunho); } catch { /* rascunho é opcional */ } }, [text]);
 
   useEffect(() => {
     const handleDragOver = (e) => {
@@ -770,7 +774,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
                   flexDirection: "column",
                   gap: "4px",
                   boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
-                  minWidth: "160px",
+                  width: "min(300px, calc(100vw - 32px))",
                 }}>
                   {/* ANEXAR */}
                   <FileAttachment
@@ -795,36 +799,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
                     <span style={{ fontSize: "18px" }}>📷</span>
                     <span style={{ fontSize: "13px", color: isDark ? "#e0f5f0" : "#071a14" }}>Câmera</span>
                   </div>
-                  {/* BASE DE CONHECIMENTO — TOGGLE */}
-                  <div onClick={() => setUseRAG(v => !v)}
-                    style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "8px 10px", borderRadius: "8px", cursor: "pointer", backgroundColor: useRAG ? (isDark ? "rgba(0,229,255,0.08)" : "rgba(0,200,150,0.08)") : "transparent" }}
-                    onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#143d2e" : "#f0faf7"}
-                    onMouseLeave={e => e.currentTarget.style.backgroundColor = useRAG ? (isDark ? "rgba(0,229,255,0.08)" : "rgba(0,200,150,0.08)") : "transparent"}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontSize: "16px" }}>🎓</span>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
-                        <span style={{ fontSize: "12px", fontWeight: "600", color: isDark ? "#e0f5f0" : "#071a14" }}>Base de conhecimento</span>
-                        <span style={{ fontSize: "10px", color: useRAG ? (isDark ? "#00e5ff" : "#007a55") : (isDark ? "#3d6b5e" : "#7aada0") }}>
-                          {useRAG ? "Ativa — buscando nos documentos" : "Inativa — sem consultar documentos"}
-                        </span>
-                      </div>
-                    </div>
-                    {/* SWITCH */}
-                    <div style={{
-                      width: "36px", height: "20px", borderRadius: "10px", flexShrink: 0,
-                      backgroundColor: useRAG ? (isDark ? "#00e5ff" : "#00c896") : (isDark ? "#1a4a30" : "#c0ddd4"),
-                      position: "relative", transition: "background-color 0.25s ease", cursor: "pointer",
-                    }}>
-                      <div style={{
-                        position: "absolute", top: "3px",
-                        left: useRAG ? "19px" : "3px",
-                        width: "14px", height: "14px", borderRadius: "50%",
-                        backgroundColor: "white",
-                        transition: "left 0.25s ease",
-                        boxShadow: "0 1px 4px rgba(0,0,0,0.3)",
-                      }} />
-                    </div>
-                  </div>
+                  <ChaveLigaDesliga icone="🎓" rotulo="Base de conhecimento" descricao={useRAG ? "Ligada: busca nos seus documentos" : "Desligada: não consulta documentos"} ligado={useRAG} isDark={isDark} onChange={setUseRAG} />
                 </div>
               </>
             )}
@@ -842,7 +817,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
               <button
                 onClick={() => setShowTools(v => !v)}
                 disabled={isLoading}
-                title="Ferramentas"
+                title="Mais ferramentas" aria-label="Mais ferramentas"
                 style={{
                   background: showTools ? (isDark ? "rgba(0,229,255,0.15)" : "rgba(0,200,150,0.15)") : "transparent",
                   border: "none",
