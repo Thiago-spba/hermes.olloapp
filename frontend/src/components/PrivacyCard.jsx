@@ -1,9 +1,10 @@
 import { MODELS } from "../services/api";
 import { avisoPrivacidadeIA } from "../utils/privacidadeIA";
+import { textoHumanizar } from "../utils/humanizar";
 
 // Card profissional do Hermes: aparece somente na troca de IA, nao e
 // editavel e nao grava preferencia nenhuma. Confirmar troca; cancelar mantem.
-const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
+const PrivacyCard = ({ modelKey, humanizeMode = "off", isDark, onConfirm, onCancel }) => {
   const aviso = avisoPrivacidadeIA(modelKey);
   const modelo = MODELS[modelKey];
   if (!aviso || !modelo) return null;
@@ -16,7 +17,7 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
       onClick={onCancel}
       style={{
         position: "fixed", inset: 0, zIndex: 600,
-        background: "rgba(2,12,9,0.72)", backdropFilter: "blur(6px)",
+        background: isDark ? "rgba(3,4,18,0.66)" : "rgba(38,32,86,0.38)", backdropFilter: "blur(9px)",
         display: "flex", alignItems: "center", justifyContent: "center", padding: "18px",
       }}
     >
@@ -25,11 +26,11 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
         style={{
           width: "min(420px, 100%)", borderRadius: "22px", overflow: "hidden",
           background: isDark
-            ? "linear-gradient(160deg, #0d2e1f 0%, #071a14 72%)"
-            : "linear-gradient(160deg, #ffffff 0%, #e0f5ef 100%)",
-          border: `1px solid ${isDark ? "rgba(0,229,255,0.35)" : "#7aada0"}`,
-          boxShadow: "0 24px 70px rgba(0,0,0,0.55), 0 0 32px rgba(0,229,255,0.16)",
-          color: isDark ? "#e0f5f0" : "#071a14",
+            ? "linear-gradient(155deg, rgba(43,35,102,0.94), rgba(8,12,38,0.97))"
+            : "linear-gradient(155deg, rgba(255,255,255,0.94), rgba(231,228,255,0.97))",
+          border: `1px solid ${isDark ? "#7c6cff" : "#a78bfa"}`,
+          boxShadow: isDark ? "0 24px 70px rgba(0,0,0,0.8), 0 0 38px rgba(109,92,255,0.33)" : "0 24px 70px rgba(64,48,160,0.35), 0 0 38px rgba(124,92,255,0.25)",
+          color: isDark ? "#eef1ff" : "#191238",
           fontFamily: "inherit",
         }}
       >
@@ -45,13 +46,13 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
             }}
           />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: "10px", letterSpacing: "2px", textTransform: "uppercase", color: isDark ? "#00e5ff" : "#0099bb", fontWeight: 800 }}>
+            <div style={{ fontSize: "10px", letterSpacing: "2px", textTransform: "uppercase", color: isDark ? "#9be7ff" : "#6d28d9", fontWeight: 800 }}>
               Hermes · privacidade
             </div>
             <div style={{ fontSize: "19px", fontWeight: 800, lineHeight: 1.2, marginTop: "3px" }}>
               {modelo.name}
             </div>
-            <div style={{ fontSize: "12px", color: isDark ? "#7aada0" : "#2a6b5a", marginTop: "2px" }}>
+            <div style={{ fontSize: "12px", color: isDark ? "#c7cdf5" : "#443a75", marginTop: "2px" }}>
               {aviso.provedor} · {modelo.free ? "grátis" : "usa crédito"}
             </div>
           </div>
@@ -77,6 +78,9 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
               <strong>📷 Imagem:</strong> {aviso.imagem}
             </p>
           )}
+          <p style={{ margin: "12px 0 0", fontSize: "13px", lineHeight: 1.5 }}>
+            <strong>✍️ Humanizar:</strong> {textoHumanizar(humanizeMode, modelKey)}
+          </p>
           <p style={{
             margin: "13px 0 0", padding: "11px 12px", borderRadius: "12px",
             background: isDark ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.72)",
@@ -92,7 +96,7 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
               onClick={onCancel}
               style={{
                 flex: 1, padding: "12px 10px", borderRadius: "12px", cursor: "pointer",
-                background: "transparent", color: isDark ? "#7aada0" : "#2a6b5a",
+                background: "transparent", color: isDark ? "#c7cdf5" : "#443a75",
                 border: `1px solid ${isDark ? "#143d2e" : "#7aada0"}`,
                 fontSize: "13px", fontWeight: 700,
               }}
@@ -105,8 +109,8 @@ const PrivacyCard = ({ modelKey, isDark, onConfirm, onCancel }) => {
               onClick={onConfirm}
               style={{
                 flex: 1.25, padding: "12px 10px", borderRadius: "12px", cursor: "pointer",
-                background: "linear-gradient(135deg, #00e5ff, #00e5aa)",
-                color: "#071a14", border: "none",
+                background: "linear-gradient(135deg, #67e8f9, #a78bfa)",
+                color: "#04101d", border: "none",
                 fontSize: "13px", fontWeight: 850,
                 boxShadow: "0 8px 24px rgba(0,229,170,0.28)",
               }}

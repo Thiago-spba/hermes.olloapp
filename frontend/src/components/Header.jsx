@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { numeroSeguro } from "../utils/dadosAntigos";
+import { avisarHermes } from "../utils/avisos";
 
 const Header = ({
   isConnected,
@@ -21,8 +22,8 @@ const Header = ({
   onPerfilClick,
   docMode,
   onToggleDocMode,
-  humanize,
-  onToggleHumanize,
+  humanizeMode = "off",
+  onChangeHumanizeMode,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [voices, setVoices] = useState([]);
@@ -112,7 +113,7 @@ const Header = ({
           setWakeLock(false),
         );
       } catch {
-        alert("Seu dispositivo não suporta Wake Lock.");
+        avisarHermes({ titulo: "Tela sempre ligada indisponível", texto: "Seu dispositivo não suporta Wake Lock." });
       }
     }
   };
@@ -1112,65 +1113,62 @@ const Header = ({
                   </span>
                 </button>
 
-                {/* Respostas Humanizadas -- reescreve o texto com tom mais natural (usa mais tempo/tokens) */}
-                <button
-                  onClick={() => {
-                    onToggleHumanize?.();
-                    setMenuOpen(false);
-                  }}
-                  className="hermes-menu-item"
-                  title="Reescreve a resposta com um tom mais natural antes de exibir -- consome mais tempo e tokens"
+                {/* Humanizar: desligado, gratuito ou na mesma IA */}
+                <div
                   style={{
-                    width: "100%",
                     padding: "12px 16px",
-                    backgroundColor: humanize
-                      ? isDark
-                        ? "#0d2e1f"
-                        : "#e0f5ef"
-                      : "transparent",
-                    border: "none",
                     borderBottom: `1px solid ${c.border}`,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    color: humanize
-                      ? isDark
-                        ? "#00e5aa"
-                        : "#007a55"
-                      : c.text,
+                    color: c.text,
                   }}
                 >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: 700 }}>
                     <span style={{ fontSize: "18px" }}>✍️</span>
-                    <span>Respostas Humanizadas</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "10px",
-                      backgroundColor: humanize
-                        ? isDark
-                          ? "#143d2e"
-                          : "#ccede5"
-                        : "transparent",
-                      color: humanize ? "#00e5aa" : c.sub,
-                      border: humanize ? "1px solid #00e5aa" : "none",
-                    }}
+                    <span>Humanizar resposta</span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Modo Humanizar"
+                    style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "6px", marginTop: "10px" }}
                   >
-                    {humanize ? "ON" : "OFF"}
-                  </span>
-                </button>
+                    {[
+                      ["off", "Desligado"],
+                      ["free", "Grátis"],
+                      ["same", "Mesma IA"],
+                    ].map(([modo, rotulo]) => {
+                      const ativo = humanizeMode === modo;
+                      return (
+                        <button
+                          key={modo}
+                          type="button"
+                          aria-pressed={ativo}
+                          onClick={() => onChangeHumanizeMode?.(modo)}
+                          style={{
+                            minHeight: "40px",
+                            padding: "8px 4px",
+                            borderRadius: "10px",
+                            cursor: "pointer",
+                            fontSize: "12px",
+                            fontWeight: 800,
+                            color: ativo ? (isDark ? "#04101d" : "#ffffff") : c.text,
+                            background: ativo
+                              ? "linear-gradient(135deg, #67e8f9, #a78bfa)"
+                              : isDark ? "rgba(255,255,255,0.06)" : "rgba(25,18,56,0.06)",
+                            border: ativo ? "1px solid transparent" : `1px solid ${c.border}`,
+                          }}
+                        >
+                          {rotulo}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p style={{ margin: "8px 0 0", fontSize: "11px", lineHeight: 1.45, color: c.sub }}>
+                    {humanizeMode === "same"
+                      ? "Reescreve na mesma IA. Se ela for paga, usa um pouco mais do crédito dela e não passa por IA gratuita."
+                      : humanizeMode === "free"
+                        ? "Reescreve em IA gratuita (Groq ou Mistral), mesmo se a IA escolhida for paga."
+                        : "Sem reescrita: a resposta chega como a IA escreveu."}
+                  </p>
+                </div>
 
                 {/* Tema */}
                 <button

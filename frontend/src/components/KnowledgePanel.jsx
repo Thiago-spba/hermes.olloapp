@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { confirmarHermes, sucessoHermes } from "../utils/avisos";
 import {
   uploadKnowledge,
   listKnowledge,
@@ -130,7 +131,7 @@ const KnowledgePanel = ({ isDark, onClose }) => {
   };
 
   const handleDelete = async (id, filename) => {
-    if (!confirm(`Remover "${filename}" da base?`)) return;
+    if (!(await confirmarHermes({ titulo: "Remover da base?", texto: `"${filename}" sairá da Base de Conhecimento.`, confirmar: "Remover", perigo: true }))) return;
     try {
       await deleteKnowledge(id);
       setFiles((prev) => prev.filter((f) => f.id !== id));
@@ -141,7 +142,7 @@ const KnowledgePanel = ({ isDark, onClose }) => {
   };
 
   const handleClear = async () => {
-    if (!confirm("Limpar toda a base de conhecimento?")) return;
+    if (!(await confirmarHermes({ titulo: "Limpar toda a base?", texto: "Todos os documentos da Base de Conhecimento serão removidos.", confirmar: "Limpar tudo", perigo: true }))) return;
     try {
       await clearKnowledge();
       setFiles([]);
@@ -152,6 +153,7 @@ const KnowledgePanel = ({ isDark, onClose }) => {
   };
 
   const showMessage = (text, type = "ok") => {
+    if (type === "ok") sucessoHermes(text);
     setMessage({ text, type });
     setTimeout(() => setMessage(null), 3500);
   };

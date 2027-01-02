@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { getPerfil, savePerfil, deletePerfil } from "../services/api";
+import { confirmarHermes, sucessoHermes } from "../utils/avisos";
 
 // Perguntas do perfil: cada pessoa escolhe como quer ser atendida (vale para todas as IAs)
 const PERGUNTAS = [
@@ -69,7 +70,7 @@ const PerfilUsuario = ({ isDark, onClose, onToggleTheme }) => {
       setPerfil(p);
       setSalvo(JSON.stringify(p));
       setEstado("pronto");
-      setAviso("Perfil salvo.");
+      setAviso("Perfil salvo."); sucessoHermes("Perfil salvo", "O Hermes já vai usar suas preferências.");
     } catch (e) {
       setEstado("erro");
       setAviso(e.message || "Não consegui salvar. Tente de novo.");
@@ -77,14 +78,14 @@ const PerfilUsuario = ({ isDark, onClose, onToggleTheme }) => {
   };
 
   const apagar = async () => {
-    if (!window.confirm("Apagar o seu perfil? O Hermes volta a atender do jeito padrão.")) return;
+    if (!(await confirmarHermes({ titulo: "Apagar o seu perfil?", texto: "O Hermes volta a atender do jeito padrão.", confirmar: "Apagar perfil", perigo: true }))) return;
     setEstado("salvando");
     try {
       await deletePerfil();
       setPerfil(VAZIO);
       setSalvo(JSON.stringify(VAZIO));
       setEstado("pronto");
-      setAviso("Perfil apagado.");
+      setAviso("Perfil apagado."); sucessoHermes("Perfil apagado");
     } catch (e) {
       setEstado("erro");
       setAviso(e.message || "Não consegui apagar.");
