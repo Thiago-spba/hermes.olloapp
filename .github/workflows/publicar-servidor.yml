@@ -33,6 +33,7 @@ jobs:
       - name: Backup, copia, teste e reinicio no servidor
         env:
           HERMES_SRV: ${{ secrets.HERMES_SRV }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           dest=/home/ubuntu/hermes/backend
           stamp=$(date +%Y%m%d-%H%M%S)
@@ -44,6 +45,14 @@ jobs:
             backend/package.json backend/package-lock.json "$HERMES_SRV:$dest/"
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
             backend/src backend/scripts "$HERMES_SRV:$dest/"
+          echo "Sincronizando OPENROUTER_API_KEY (valor nao exibido)..."
+          if [ -n "$OPENROUTER_API_KEY" ]; then
+            printf '%s\n' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
+              -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+              "bash $dest/scripts/atualizar-openrouter-env.sh $dest/.env"
+          else
+            echo "OPENROUTER_API_KEY nao configurada no GitHub Secrets; .env do servidor mantido."
+          fi
           echo "3/5 Instalando versoes exatas e testando..."
           ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
           cd $dest

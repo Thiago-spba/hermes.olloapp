@@ -1,0 +1,74 @@
+# Publica o backend do Hermes no servidor Oracle.
+# Mesmo desenho do deploy-servidor.ps1: backup -> copia -> instala versoes
+# exatas -> teste automatico -> so reinicia se o teste passar.
+# Roda quando o ramo "publicar-servidor" recebe um envio e SO continua depois
+# que o aprovador do ambiente "producao" (Thiago) clicar em Aprovar no GitHub.
+name: Publicar servidor (Hermes)
+
+on:
+  push:
+    branches: [publicar-servidor]
+
+concurrency:
+  group: publicar-servidor
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment: producao
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar chave de acesso
+        env:
+          HERMES_SSH_KEY: ${{ secrets.HERMES_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HERMES_SSH_KEY" > ~/.ssh/hermes.key
+          chmod 600 ~/.ssh/hermes.key
+
+      - name: Backup, copia, teste e reinicio no servidor
+        env:
+          HERMES_SRV: ${{ secrets.HERMES_SRV }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          dest=/home/ubuntu/hermes/backend
+          stamp=$(date +%Y%m%d-%H%M%S)
+          echo "1/5 Fazendo backup no servidor..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+            "cd $dest && mkdir -p ../backups && tar czf ../backups/deploy-$stamp.tgz src scripts package.json package-lock.json 2>/dev/null; ls ../backups | tail -n 3"
+          echo "2/5 Copiando arquivos..."
+          scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
+            backend/package.json backend/package-lock.json "$HERMES_SRV:$dest/"
+          scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
+            backend/src backend/scripts "$HERMES_SRV:$dest/"
+          echo "Sincronizando OPENROUTER_API_KEY (valor nao exibido)..."
+          if [ -n "$OPENROUTER_API_KEY" ]; then
+            printf '%s\n' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
+              -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+              "bash $dest/scripts/atualizar-openrouter-env.sh $dest/.env"
+          else
+            echo "OPENROUTER_API_KEY nao configurada no GitHub Secrets; .env do servidor mantido."
+          fi
+          echo "3/5 Instalando versoes exatas e testando..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
+          cd $dest
+          npm ci --omit=dev 2>&1 | tail -n 2
+          if node --import dotenv/config scripts/smoke-test.mjs 2>&1 | grep -v injected | tee /tmp/smoke.txt | tail -n 25 | grep -q "TUDO OK"; then
+            echo "TESTE OK"
+          else
+            cat /tmp/smoke.txt | grep -E "FALHA|RESULTADO"
+            echo "TESTE FALHOU - voltando ao backup anterior"
+            rm -rf src scripts && tar xzf ../backups/deploy-$stamp.tgz && npm ci --omit=dev 2>&1 | tail -n 1
+            exit 3
+          fi
+          echo "4/5 Reiniciando..."
+          pm2 restart all --update-env > /dev/null 2>&1
+          sleep 2
+          pm2 list | grep -E "online|errored"
+          ls ../backups/deploy-*.tgz | head -n -5 | xargs -r rm -f
+          echo "5/5 Publicado com sucesso."
+          REMOTO

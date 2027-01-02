@@ -4,7 +4,7 @@ import FilePreview from "./FilePreview";
 import AudioRecorder from "./AudioRecorder";
 import AudioPreview from "./AudioPreview";
 import DiagnosticoQuebraGalho from "./DiagnosticoQuebraGalho";
-import { ehArquivoAudio, erroAudioArquivo, mergeTranscript, mimeAudioArquivo } from "../utils/transcription";
+import { ehArquivoAudio, erroAudioArquivo, mergeTranscript, mensagemErroTranscricao, mimeAudioArquivo, podeEnviarAudio } from "../utils/transcription";
 import { transcribeAudio } from "../services/api";
 import { avisarHermes } from "../utils/avisos";
 import ChaveLigaDesliga from "./ChaveLigaDesliga";
@@ -579,11 +579,12 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false
         const texto = await transcribeAudio(base64, mime);
         if (!texto) throw new Error("transcricao vazia");
         handleTranscriptReady(texto);
-      } catch {
-        // Erro visivel e audio preservado: da para enviar assim mesmo.
+      } catch (err) {
+        // Erro visivel pela causa e audio preservado para tentar de novo;
+        // marcado para nunca ir sozinho como mensagem vazia.
         setAttachedFiles([]);
-        setAttachedAudio({ data: audioFile.data, type: mime, name: audioFile.name, duration: 0 });
-        setAudioError("Não consegui transcrever este áudio. Ele ficou anexado: você pode enviar assim ou tentar outro arquivo.");
+        setAttachedAudio({ data: audioFile.data, type: mime, name: audioFile.name, duration: 0, transcriptionFailed: true });
+        setAudioError(mensagemErroTranscricao(err));
       } finally {
         setIsTranscribing(false);
       }
@@ -607,6 +608,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false
   };
 
   const handleTranscriptReady = (transcript) => {
+    setAudioError("");
     setAttachedAudio(null);
     setText((prev) => mergeTranscript(prev, transcript));
     requestAnimationFrame(() => {
@@ -617,9 +619,31 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false
     });
   };
 
+  const handleRetryTranscription = async () => {
+    if (!attachedAudio || isTranscribing) return;
+    setAudioError("");
+    setIsTranscribing(true);
+    try {
+      const base64 = String(attachedAudio.data || "").includes(",")
+        ? String(attachedAudio.data).split(",")[1]
+        : String(attachedAudio.data || "");
+      const texto = await transcribeAudio(base64, attachedAudio.type);
+      if (!texto) throw Object.assign(new Error("transcricao vazia"), { code: "SEM_FALA" });
+      handleTranscriptReady(texto);
+    } catch (err) {
+      setAudioError(mensagemErroTranscricao(err));
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
   const handleSend = () => {
     const trimmed = text.trim();
     if ((!trimmed && !attachedFiles.length && !attachedAudio) || isLoading || isTranscribing) return;
+    if (!podeEnviarAudio(trimmed, attachedAudio)) {
+      setAudioError("Esse áudio ainda não foi transcrito, então não vou enviá-lo vazio. Toque em “Transcrever de novo” ou escreva a pergunta.");
+      return;
+    }
     const hasImage = attachedFiles.some((f) => f.type?.startsWith("image/"));
     if (hasImage && !VISION_MODELS.includes(selectedModel)) {
       avisarHermes({ titulo: "Esta IA não lê imagem", texto: "Não vou trocar sozinho para uma IA paga.\nGrátis: Thiago Analiza ou Quebra-Galho.\nPago: Thiago Doutor, Especialista ou Supremo." });
@@ -727,7 +751,9 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel, anonymous = false
         {attachedAudio && (
           <AudioPreview
             audio={attachedAudio}
-            onRemove={() => setAttachedAudio(null)}
+            onRemove={() => { setAttachedAudio(null); setAudioError(""); }}
+            onRetry={attachedAudio.transcriptionFailed ? handleRetryTranscription : null}
+            retryDisabled={isTranscribing}
             isDark={isDark}
           />
         )}

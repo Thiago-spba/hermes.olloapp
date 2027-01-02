@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { transcribeAudio } from "../services/api";
 import { avisarHermes } from "../utils/avisos";
+import { deveUsarReconhecimentoNavegador, mensagemErroTranscricao } from "../utils/transcription";
 
 const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, onError, isDark, disabled }) => {
   const [isRecording, setIsRecording] = useState(false);
@@ -93,7 +94,9 @@ const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, 
   const startBrowserTranscription = () => {
     browserTranscriptRef.current = "";
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) return;
+    // Celular: reconhecimento + gravador disputam o microfone e a gravacao
+    // sai muda. La quem transcreve e o servidor, do arquivo gravado.
+    if (!deveUsarReconhecimentoNavegador(navigator.userAgent, Boolean(Recognition))) return;
     try {
       const recognition = new Recognition();
       recognition.lang = "pt-BR";
@@ -157,55 +160,70 @@ const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, 
 
       mediaRecorder.onstop = async () => {
         const recordedDuration = durationRef.current;
-        let audio = null;
         try {
           const blob = new Blob(chunksRef.current, { type: mimeType });
-          try {
-            const wavBlob = await convertToWav(blob);
-            audio = {
-              data: await readAsDataUrl(wavBlob),
-              type: "audio/wav",
-              duration: recordedDuration,
-              name: "gravacao_" + Date.now() + ".wav",
-            };
-          } catch (err) {
-            console.error("Erro ao converter audio:", err);
-            audio = {
-              data: await readAsDataUrl(blob),
-              type: mimeType,
-              duration: recordedDuration,
-              name: "gravacao_" + Date.now() + (mimeType.includes("mp4") ? ".m4a" : ".webm"),
-            };
+          if (blob.size < 1000) {
+            await stopBrowserTranscription();
+            onError?.("A gravação ficou vazia. Toque no microfone e fale de novo.");
+            return;
           }
+          const original = {
+            data: await readAsDataUrl(blob),
+            type: mimeType,
+            duration: recordedDuration,
+            name: "gravacao_" + Date.now() + (mimeType.includes("mp4") ? ".m4a" : ".webm"),
+          };
 
-          // 1) Navegador, grátis. Se deu texto, ele vai editável ao campo e
-          // o áudio NÃO é anexado, para não transcrever/enviar em dobro.
+          // 1) Desktop: navegador, grátis. Se deu texto, ele vai editável ao
+          // campo e o áudio NÃO é anexado, para não transcrever em dobro.
           const browserText = await stopBrowserTranscription();
           if (browserText && onTranscriptReady) {
             onTranscriptReady(browserText);
             return;
           }
 
-          // 2) Groq Whisper já existente no backend, sem chave no frontend.
+          // 2) Servidor (Groq): primeiro o arquivo original gravado
+          // (WebM/M4A, pequeno e sem conversão). Se falhar, converte para
+          // WAV 16 kHz e tenta de novo antes de desistir.
           if (onTranscriptReady) {
             onTranscribingChange?.(true);
+            let ultimoErro = null;
+            const tentativas = [original];
             try {
-              const base64 = audio.data.includes(",") ? audio.data.split(",")[1] : audio.data;
-              const groqText = await transcribeAudio(base64, audio.type);
-              if (groqText) {
-                onTranscriptReady(groqText);
-                return;
-              }
+              const wavBlob = await convertToWav(blob);
+              tentativas.push({
+                data: await readAsDataUrl(wavBlob),
+                type: "audio/wav",
+                duration: recordedDuration,
+                name: "gravacao_" + Date.now() + ".wav",
+              });
             } catch (err) {
-              console.error("Transcricao indisponivel; mantendo audio:", err);
-              onError?.("Não consegui transcrever agora. O áudio ficou anexado: você pode enviar assim ou tentar de novo.");
+              console.error("Erro ao converter audio para WAV:", err);
+            }
+            try {
+              for (const tentativa of tentativas) {
+                try {
+                  const base64 = tentativa.data.includes(",") ? tentativa.data.split(",")[1] : tentativa.data;
+                  const texto = await transcribeAudio(base64, tentativa.type);
+                  if (texto) {
+                    onTranscriptReady(texto);
+                    return;
+                  }
+                  ultimoErro = Object.assign(new Error("transcricao vazia"), { code: "SEM_FALA" });
+                } catch (err) {
+                  ultimoErro = err;
+                  console.error("Transcricao falhou nesta tentativa:", err?.code || err?.status || err?.message);
+                }
+              }
             } finally {
               onTranscribingChange?.(false);
             }
+            onError?.(mensagemErroTranscricao(ultimoErro));
           }
 
-          // 3) Reserva: comportamento atual, áudio anexado para enviar.
-          onAudioReady(audio);
+          // 3) Reserva: áudio guardado para "Transcrever de novo", marcado
+          // para nunca ser enviado sozinho como mensagem vazia.
+          onAudioReady({ ...original, transcriptionFailed: true });
         } finally {
           recognitionActiveRef.current = false;
           try { recognitionRef.current?.stop(); } catch { /* ja parado */ }
