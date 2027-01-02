@@ -1,14 +1,28 @@
-// Reabertura rápida: voltar ao Hermes não pode virar uma atualização forçada.
-// A versão nova é procurada de tempos em tempos e entra na próxima abertura
-// natural; a conversa guardada no aparelho aparece primeiro e só é trocada
-// pela cópia do servidor se a pessoa ainda não mexeu nela.
+// Reabertura rápida + atualização que realmente entra.
+// Voltar ao Hermes mostra a tela guardada na hora, mas versão nova
+// publicada tem que entrar sem limpar cache nem deslogar: a busca de
+// atualização roda ao abrir, ao voltar para a tela e ao reconectar,
+// com trava curta só para não repetir à toa. Quando a versão nova
+// entra, a página recarrega uma única vez (login, conversa e
+// rascunho guardados voltam como estavam).
 
-export const INTERVALO_ATUALIZACAO_SW_MS = 6 * 60 * 60 * 1000;
+export const INTERVALO_ATUALIZACAO_SW_MS = 5 * 60 * 1000;
+
+// Trava contra recarregar em loop: no máximo uma recarga automática
+// por janela. Se outra publicação sair logo em seguida, o HTML novo
+// já fica guardado e entra na próxima abertura natural.
+export const INTERVALO_RECARGA_NOVA_VERSAO_MS = 30 * 1000;
 
 export const deveProcurarAtualizacao = (ultimaBusca, agora = Date.now()) => {
   const ultima = Number(ultimaBusca);
   if (!Number.isFinite(ultima) || ultima <= 0) return true;
   return agora - ultima >= INTERVALO_ATUALIZACAO_SW_MS;
+};
+
+export const deveRecarregarNovaVersao = (ultimaRecarga, agora = Date.now()) => {
+  const ultima = Number(ultimaRecarga);
+  if (!Number.isFinite(ultima) || ultima <= 0) return true;
+  return agora - ultima >= INTERVALO_RECARGA_NOVA_VERSAO_MS;
 };
 
 export const assinaturaMensagens = (messages) => JSON.stringify(
