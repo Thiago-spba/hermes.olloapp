@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Agente IA olloapp" />
-  <meta name="theme-color" content="#071a14" />
+  <meta name="theme-color" content="#062f3a" />
 
   <!-- SEO -->
   <meta name="description" content="Hermes AI — Agente de inteligência artificial para cybersegurança" />
@@ -22,9 +22,47 @@
   <link rel="manifest" href="/site.webmanifest" />
 
   <title>Hermes</title>
+  <style>
+    /* Abertura Órbita Veloz: inline, sem imagem nem requisição externa,
+       aparece na hora e fica pelo menos 3 segundos (main.jsx retira). */
+    #hermes-abertura{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:linear-gradient(160deg,#062f3a,#075264 58%,#087f7d);color:#eafffb;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:opacity .28s ease}
+    #hermes-abertura.saindo{opacity:0;pointer-events:none}
+    .hermes-orbita{width:210px;height:210px;position:relative;margin-bottom:28px}
+    .hermes-arco{position:absolute;border-radius:50%;border:3px solid transparent}
+    .hermes-arco1{inset:0;border-top-color:#38e1c6;border-right-color:rgba(56,225,198,.25);animation:hermes-girar 2.8s linear infinite}
+    .hermes-arco2{inset:22px;border-bottom-color:#55c7f7;border-left-color:rgba(85,199,247,.2);animation:hermes-girar-reverso 4.2s linear infinite}
+    .hermes-arco3{inset:44px;border-top-color:rgba(255,255,255,.75);animation:hermes-girar 6s linear infinite}
+    .hermes-ponto{position:absolute;width:12px;height:12px;border-radius:50%;background:#7ff3dc;box-shadow:0 0 18px #38e1c6;top:8px;left:50%}
+    .hermes-nucleo{position:absolute;inset:66px;border-radius:28px;background:rgba(255,255,255,.96);color:#075264;display:grid;place-items:center;font-size:48px;font-weight:900;box-shadow:0 20px 42px rgba(0,0,0,.25)}
+    .hermes-nucleo:before,.hermes-nucleo:after{content:"";position:absolute;top:22px;width:9px;height:9px;border-radius:50%;background:#0aa58c}
+    .hermes-nucleo:before{left:24px}.hermes-nucleo:after{right:24px}
+    .hermes-marca{font-size:25px;font-weight:850;letter-spacing:.34em;text-indent:.34em}
+    .hermes-status{font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin-top:8px;opacity:.72}
+    .hermes-barra{width:148px;height:5px;border-radius:99px;overflow:hidden;margin-top:18px;background:rgba(255,255,255,.18)}
+    .hermes-barra i{display:block;height:100%;width:44%;border-radius:99px;background:linear-gradient(90deg,#38e1c6,#55c7f7);animation:hermes-carregar 1.15s ease-in-out infinite}
+    .hermes-valores{display:flex;gap:6px;margin-top:18px;flex-wrap:wrap;justify-content:center}
+    .hermes-valores span{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:5px 8px;border-radius:999px;border:1px solid currentColor;opacity:.72}
+    @keyframes hermes-girar{to{transform:rotate(360deg)}}
+    @keyframes hermes-girar-reverso{to{transform:rotate(-360deg)}}
+    @keyframes hermes-carregar{from{transform:translateX(-115%)}to{transform:translateX(345%)}}
+    @media(prefers-reduced-motion:reduce){#hermes-abertura *{animation:none!important}.hermes-barra i{width:100%}}
+  </style>
 </head>
 <body>
-  <div id="root"><div style="min-height:100dvh;display:grid;place-items:center;background:#071a14;color:#00e5ff;font-family:system-ui,sans-serif">👀 Abrindo o Hermes…</div></div>
+  <div id="hermes-abertura" role="status" aria-label="Abrindo o Hermes">
+    <div class="hermes-orbita" aria-hidden="true">
+      <div class="hermes-arco hermes-arco1"><i class="hermes-ponto"></i></div>
+      <div class="hermes-arco hermes-arco2"></div>
+      <div class="hermes-arco hermes-arco3"></div>
+      <div class="hermes-nucleo">H</div>
+    </div>
+    <div class="hermes-marca">HERMES</div>
+    <div class="hermes-status">Preparando tudo para você</div>
+    <div class="hermes-barra" aria-hidden="true"><i></i></div>
+    <div class="hermes-valores" aria-hidden="true"><span>Rapidez</span><span>Eficiência</span><span>Tecnologia</span></div>
+  </div>
+  <script>window.__hermesAberturaInicio = performance.now();</script>
+  <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

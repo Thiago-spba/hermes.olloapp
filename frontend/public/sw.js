@@ -1,28 +1,22 @@
-// Hermes PWA — atualização forçada sem apagar login nem dados.
-// Só o Cache Storage (arquivos do app) é trocado. localStorage,
-// IndexedDB (login Firebase, conversas guardadas) e as assinaturas
-// push nunca são apagados aqui.
+// Hermes PWA — versão nova entra na abertura, nunca no meio do uso.
+// Sair para outro app e voltar mantém a mesma página: nada aqui
+// recarrega, navega ou troca a tela aberta. Só o Cache Storage
+// (arquivos do app) é trocado; localStorage, IndexedDB (login
+// Firebase, conversas guardadas) e as assinaturas push nunca são
+// apagados aqui.
 
-const CACHE_NAME = 'hermes-ai-v7-atualiza';
+const CACHE_NAME = 'hermes-ai-v8-orbita';
 const ASSETS = ['/', '/index.html', '/favicon-96x96.png', '/apple-touch-icon.png',
   '/web-app-manifest-192x192.png', '/web-app-manifest-512x512.png', '/site.webmanifest'];
 
-// Verdadeiro quando esta versão substitui uma anterior já instalada.
-// Na primeira instalação não há o que forçar: a página acabou de abrir
-// com os arquivos novos.
-let tinhaVersaoAnterior = false;
-
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const chaves = await caches.keys();
-    tinhaVersaoAnterior = chaves.some((k) => k !== CACHE_NAME);
     const cache = await caches.open(CACHE_NAME);
     // cache:'reload' ignora o cache HTTP do navegador: o HTML guardado
     // é sempre o da publicação atual, nunca o de uma versão antiga.
     await cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })));
-    // Ativa já, sem esperar o app fechar de verdade. Esperar era o que
-    // deixava o menu antigo preso por dias no aparelho.
-    await self.skipWaiting();
+    // Não ativa no meio do uso: a versão nova espera o app fechar e
+    // entra na abertura seguinte, sem recarregar a página aberta.
   })());
 });
 
@@ -31,18 +25,11 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
     await self.clients.claim();
-    if (tinhaVersaoAnterior) {
-      // A tela aberta ainda roda o JavaScript antigo em memória (ex.:
-      // menu com os títulos "••• Mais"). Recarrega uma única vez para
-      // entrar a versão nova; login, conversa, rascunho e preferências
-      // estão guardados fora do Cache Storage e voltam como estavam.
-      const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      await Promise.all(clientes.map((cliente) => cliente.navigate(cliente.url).catch(() => {})));
-    }
   })());
 });
 
-// A página pode pedir a ativação imediata de uma versão esperando.
+// Compatibilidade: versões antigas da página pediam ativação imediata.
+// Ativar aqui não recarrega ninguém — a tela aberta continua a mesma.
 self.addEventListener('message', (event) => {
   if (event.data?.tipo === 'hermes-skip-waiting') self.skipWaiting();
 });
@@ -55,31 +42,6 @@ const guardar = async (request, response) => {
   return response;
 };
 
-const avisarNovaVersao = async () => {
-  const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  clientes.forEach((cliente) => cliente.postMessage({ tipo: 'hermes-nova-versao' }));
-};
-
-// Busca o HTML da publicação atual sem cache HTTP, guarda e, se ele
-// mudou (nova publicação, mesmo com sw.js igual), avisa a tela para
-// recarregar uma vez. Sem isso, publicação só de JavaScript nunca
-// entrava: o sw.js igual não gera atualização e o HTML guardado
-// antigo era mostrado para sempre.
-const atualizarIndice = async () => {
-  const cache = await caches.open(CACHE_NAME);
-  const guardado = (await cache.match('/index.html')) || (await cache.match('/'));
-  const resposta = await fetch('/index.html', { cache: 'no-store' });
-  if (resposta?.status === 200 && resposta.type === 'basic') {
-    const [textoNovo, textoGuardado] = await Promise.all([
-      resposta.clone().text().catch(() => ''),
-      guardado ? guardado.clone().text().catch(() => '') : Promise.resolve(''),
-    ]);
-    await guardar('/index.html', resposta.clone());
-    if (guardado && textoNovo && textoNovo !== textoGuardado) await avisarNovaVersao();
-  }
-  return resposta;
-};
-
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -87,21 +49,23 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return; // API, Firebase e Google sempre da rede
   if (url.pathname.startsWith('/api/')) return;
 
-  // Abrir o app: mostra a última tela guardada NA HORA (reabertura
-  // rápida) e busca a versão nova por trás. Se o HTML mudou, a tela
-  // é avisada e recarrega uma vez já com o menu novo.
-  // waitUntil é chamado já, de forma síncrona: chamá-lo depois de um
-  // await pode deixar o navegador matar a busca por trás no meio.
+  // Abrir o app (navegação nova): busca o HTML atual na rede, com
+  // teto curto de espera — a animação de abertura cobre esse tempo.
+  // Se a rede demorar ou falhar, mostra o guardado na hora. Voltar
+  // de outro app não é navegação: a página aberta nem passa por aqui.
   if (request.mode === 'navigate') {
-    const atualizar = atualizarIndice().catch(() => null);
-    event.waitUntil(atualizar);
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const guardado = (await cache.match('/index.html')) || (await cache.match('/'));
-      if (guardado) return guardado;
-      const fresco = await atualizar;
-      if (fresco) return fresco;
-      return fetch(request);
+      const fresco = fetch('/index.html', { cache: 'no-store' })
+        .then((r) => (r?.status === 200 && r.type === 'basic' ? guardar('/index.html', r) : null))
+        .catch(() => null);
+      event.waitUntil(fresco);
+      const resposta = await Promise.race([
+        fresco,
+        new Promise((resolve) => setTimeout(() => resolve(null), 1200)),
+      ]);
+      return resposta || guardado || fetch(request);
     })());
     return;
   }
