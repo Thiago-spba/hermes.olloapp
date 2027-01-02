@@ -5,9 +5,11 @@
 // Firebase, conversas guardadas) e as assinaturas push nunca são
 // apagados aqui.
 
-const CACHE_NAME = 'hermes-ai-v8-orbita';
-const ASSETS = ['/', '/index.html', '/favicon-96x96.png', '/apple-touch-icon.png',
-  '/web-app-manifest-192x192.png', '/web-app-manifest-512x512.png', '/site.webmanifest'];
+const CACHE_NAME = 'hermes-ai-v9-so-orbita';
+const ASSETS = ['/', '/index.html', '/hermes-orbita.svg',
+  '/favicon-96x96.png?v=orbita', '/apple-touch-icon.png?v=orbita',
+  '/web-app-manifest-192x192.png?v=orbita', '/web-app-manifest-512x512.png?v=orbita',
+  '/site.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
