@@ -15,6 +15,9 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(erro) {
     console.error("[Hermes] erro de tela recuperado:", erro?.message || erro);
+    // Libera a abertura Órbita Veloz para a tela de recuperação aparecer.
+    window.__hermesPronto = true;
+    window.dispatchEvent(new Event("hermes-pronto"));
   }
 
   limparPreferenciasLocais = () => {

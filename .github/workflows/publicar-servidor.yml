@@ -1,7 +1,7 @@
 # Publica o backend do Hermes no servidor Oracle.
 # Mesmo desenho do deploy-servidor.ps1: backup -> copia -> instala versoes
-# exatas -> teste automatico -> so reinicia se o teste passar.
-# Roda quando o ramo "publicar-servidor" recebe um envio e SO continua depois
+# exatas -> sincroniza a chave do OpenRouter e a chave do Gemini no .env ->
+# Roda quando o ramo "publicar-servidor" recebe um envio, e SO continua depois
 # que o aprovador do ambiente "producao" (Thiago) clicar em Aprovar no GitHub.
 name: Publicar servidor (Hermes)
 
@@ -36,48 +36,48 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          DEST="$HERMES_SRV"
-          CARIMBO=$(date +%Y%m%d-%H%M%S)
-          echo "1/5 Backup no servidor..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$DEST" \
-            "cd ~/hermes && mkdir -p backups && cp -r backend/src backups/src-$CARIMBO && cp backend/package.json backend/package-lock.json backups/ 2>/dev/null || true; echo backup-ok"
-          echo "2/5 Copiando arquivos..."
+          dest=/home/ubuntu/hermes/backend
+          stamp=$(date +%Y%m%d-%H%M%S)
+          echo "1/5 Fazendo backup no servidor..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+            "cd $dest && mkdir -p backups && tar -czf backups/backend-antes-$stamp.tar.gz --exclude=./node_modules --exclude=./backups --exclude=./.env . && ls -lh backups/backend-antes-$stamp.tar.gz"
+          echo "2/5 Copiando backend..."
           scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
-            backend/package.json backend/package-lock.json "$DEST:hermes/backend/"
-          scp -r -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new \
-            backend/src/. "$DEST:hermes/backend/src/"
-          echo "Sincronizando OPENROUTER_API_KEY (sem mostrar o valor)..."
+            backend/package.json backend/package-lock.json backend/teste-fumaca.js "$HERMES_SRV:$dest/"
+          scp -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new -r \
+            backend/src backend/scripts "$HERMES_SRV:$dest/"
+          echo "Sincronizando OPENROUTER no .env..."
           if [ -n "$OPENROUTER_API_KEY" ]; then
-            printf '%s' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
-              -o StrictHostKeyChecking=accept-new "$DEST" \
-              "bash ~/hermes/atualizar-openrouter.sh"
+            printf '%s\n' "$OPENROUTER_API_KEY" | ssh -i ~/.ssh/hermes.key \
+              -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+              "bash $dest/scripts/atualizar-openrouter-env.sh $dest/.env"
           else
-            echo "OPENROUTER_API_KEY nao configurada nos segredos; mantendo a do servidor."
+            echo "OPENROUTER_API_KEY nao configurada; mantendo .env atual"
           fi
-          echo "Sincronizando GEMINI_API_KEY (sem mostrar o valor)..."
+          echo "Sincronizando GEMINI no .env..."
           if [ -n "$GEMINI_API_KEY" ]; then
-            printf '%s' "$GEMINI_API_KEY" | ssh -i ~/.ssh/hermes.key \
-              -o StrictHostKeyChecking=accept-new "$DEST" \
-              "bash ~/hermes/atualizar-gemini.sh"
+            printf '%s\n' "$GEMINI_API_KEY" | ssh -i ~/.ssh/hermes.key \
+              -o StrictHostKeyChecking=accept-new "$HERMES_SRV" \
+              "bash $dest/scripts/atualizar-gemini-env.sh $dest/.env"
           else
-            echo "GEMINI_API_KEY nao configurada nos segredos; mantendo a do servidor."
+            echo "GEMINI_API_KEY nao configurada; mantendo .env atual"
           fi
-          echo "3/5 Instalando versoes exatas e testando..."
-          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$DEST" 'bash -s' <<'REMOTO'
-          cd ~/hermes/backend
-          npm ci --omit=dev --no-audit --no-fund
-          if PORT=3100 timeout 12 node --env-file=.env src/index.js > /tmp/hermes-teste.log 2>&1 & sleep 6; curl -sf http://localhost:3100/api/health > /dev/null; then
+          echo "3/5 Instalando versoes exatas (npm ci)..."
+          ssh -i ~/.ssh/hermes.key -o StrictHostKeyChecking=accept-new "$HERMES_SRV" bash -s << REMOTO
+          cd $dest
+          npm ci --omit=dev 2>&1 | tail -5
+          if node --import dotenv/config scripts/smoke-test.mjs > /tmp/smoke.txt 2>&1; then
             echo "TESTE OK"
           else
-            cat /tmp/hermes-teste.log
-            echo "TESTE FALHOU - servidor NAO foi reiniciado"
-            rm -f /tmp/hermes-teste.log
+            cat /tmp/smoke.txt | grep -E "FALHOU|ERRO|SMOKE" || true
+            echo "TESTE FALHOU. Voltando o backup..."
+            rm -rf src scripts && tar -xzf backups/backend-antes-$stamp.tar.gz && npm ci --omit=dev 2>&1 | tail -3
             exit 3
           fi
           echo "4/5 Reiniciando..."
-          pm2 restart hermes --update-env
-          sleep 3
-          pm2 list
-          ls -1 ~/hermes/backups | tail -3
-          echo "5/5 Publicado com sucesso."
+          pm2 restart all --update-env > /tmp/restart.txt 2>&1
+          sleep 2
+          pm2 list | grep -E "online|errored|stopped" || true
+          ls -lt backups | head -5
+          echo "5/5 Publicado com sucesso. Backup em backups/backend-antes-$stamp.tar.gz"
           REMOTO
