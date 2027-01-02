@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import gerarTitulo from "../utils/titulo";
+import { confirmarHermes, avisarHermes } from "../utils/avisos";
 import {
   deleteConversation,
   finishConversation,
@@ -79,13 +80,13 @@ const ConversationList = ({
 
   const handleDelete = async (e, conv) => {
     e.stopPropagation();
-    if (!window.confirm("Excluir esta conversa?")) return;
+    if (!(await confirmarHermes({ titulo: "Excluir esta conversa?", texto: "Ela sairá do histórico e não poderá ser recuperada.", confirmar: "Excluir", perigo: true }))) return;
     try {
       await deleteConversation(userId, conv.id);
       if (typeof onDelete === "function") onDelete(conv.id);
     } catch (err) {
       console.error(err);
-      window.alert("Não consegui excluir esta conversa do banco de dados. Tente de novo.");
+      avisarHermes({ titulo: "Não consegui excluir", texto: "A conversa continua salva. Verifique a conexão e tente novamente.", perigo: true });
     }
   };
 
@@ -94,7 +95,7 @@ const ConversationList = ({
       minutes === 0
         ? "TODAS as conversas"
         : `conversas das últimas ${minutes >= 60 ? minutes / 60 + " hora(s)" : minutes + " minutos"}`;
-    if (!window.confirm(`Excluir ${label}?`)) return;
+    if (!(await confirmarHermes({ titulo: `Excluir ${label}?`, texto: "As conversas excluídas não poderão ser recuperadas.", confirmar: "Excluir", perigo: true }))) return;
     setShowDeleteMenu(false);
     const now = new Date();
     const toDelete =
@@ -112,7 +113,7 @@ const ConversationList = ({
         if (typeof onDelete === "function") onDelete(conv.id);
       } catch (err) {
         console.error(err);
-        window.alert("Não consegui excluir uma das conversas do banco de dados.");
+        avisarHermes({ titulo: "Não consegui excluir uma das conversas", texto: "Ela continua salva. Verifique a conexão e tente novamente.", perigo: true });
       }
     }
   };

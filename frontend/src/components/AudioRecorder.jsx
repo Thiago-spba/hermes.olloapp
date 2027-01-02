@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { transcribeAudio } from "../services/api";
+import { avisarHermes } from "../utils/avisos";
 
 const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, onError, isDark, disabled }) => {
   const [isRecording, setIsRecording] = useState(false);
@@ -235,7 +236,7 @@ const AudioRecorder = ({ onAudioReady, onTranscriptReady, onTranscribingChange, 
       const msg = error.name === "NotAllowedError"
         ? "Permissão de microfone negada. Libere o microfone no navegador ou anexe um arquivo de áudio."
         : "Não consegui gravar: " + error.message;
-      if (onError) onError(msg); else alert(msg);
+      if (onError) onError(msg); else avisarHermes({ titulo: "Microfone", texto: msg, perigo: true });
     }
   };
 

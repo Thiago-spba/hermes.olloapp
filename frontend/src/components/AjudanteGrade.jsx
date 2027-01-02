@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { getGrade, saveGrade } from "../services/api";
+import { sucessoHermes } from "../utils/avisos";
 
 const MAX = 8000;
 
@@ -35,7 +36,7 @@ const AjudanteGrade = ({ isDark, onClose }) => {
       setOriginal(texto.trim());
       setTexto(texto.trim());
       setEstado("pronto");
-      setAviso("Grade salva.");
+      setAviso("Grade salva."); sucessoHermes("Grade salva");
     } catch (e) {
       setEstado("erro");
       setAviso(e.message || "Não consegui salvar. Tente de novo.");
