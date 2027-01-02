@@ -6,6 +6,7 @@ import {
   deleteProject,
 } from "../services/firestoreService";
 import { extractPdfText } from "../services/api";
+import { confirmarHermes, avisarHermes } from "../utils/avisos";
 
 const INFO_CARD_KEY = "hermes-projects-info-dismissed";
 
@@ -90,7 +91,7 @@ const ProjectsModal = ({ isDark, onClose, onSelectProject, userId }) => {
       const text = await extractPdfText(pdfFile);
       setForm((f) => ({ ...f, pdfText: text, pdfName: file.name }));
     } catch {
-      alert("Erro ao extrair o PDF. Tente novamente.");
+      avisarHermes({ titulo: "Não consegui ler o PDF", texto: "Tente novamente.", perigo: true });
     } finally {
       setPdfLoading(false);
     }
@@ -124,7 +125,7 @@ const ProjectsModal = ({ isDark, onClose, onSelectProject, userId }) => {
       });
       setShowForm(false);
     } catch {
-      alert("Erro ao salvar projeto. Tente novamente.");
+      avisarHermes({ titulo: "Não consegui salvar o projeto", texto: "Tente novamente.", perigo: true });
     }
   };
 
@@ -141,12 +142,12 @@ const ProjectsModal = ({ isDark, onClose, onSelectProject, userId }) => {
   };
 
   const handleDelete = async (p) => {
-    if (!confirm(`Deletar projeto "${p.name}"?`)) return;
+    if (!(await confirmarHermes({ titulo: "Excluir este projeto?", texto: `"${p.name}" será excluído.`, confirmar: "Excluir", perigo: true }))) return;
     try {
       await deleteProject(userId, p.id);
       setProjects((prev) => prev.filter((x) => x.id !== p.id));
     } catch {
-      alert("Erro ao deletar.");
+      avisarHermes({ titulo: "Não consegui excluir o projeto", texto: "Tente novamente.", perigo: true });
     }
   };
 

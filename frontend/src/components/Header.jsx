@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { numeroSeguro } from "../utils/dadosAntigos";
+import { avisarHermes } from "../utils/avisos";
 
 const Header = ({
   isConnected,
@@ -112,7 +113,7 @@ const Header = ({
           setWakeLock(false),
         );
       } catch {
-        alert("Seu dispositivo não suporta Wake Lock.");
+        avisarHermes({ titulo: "Tela sempre ligada indisponível", texto: "Seu dispositivo não suporta Wake Lock." });
       }
     }
   };

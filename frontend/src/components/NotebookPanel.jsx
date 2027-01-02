@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { confirmarHermes } from "../utils/avisos";
 import {
   getNotas,
   saveNota,
@@ -140,7 +141,7 @@ const NotebookPanel = ({ isDark, onClose, userId }) => {
   };
 
   const excluirNota = async (nota) => {
-    if (!window.confirm(`Excluir a nota "${nota.titulo}"?`)) return;
+    if (!(await confirmarHermes({ titulo: "Excluir esta nota?", texto: `"${nota.titulo}" será excluída.`, confirmar: "Excluir", perigo: true }))) return;
     await deleteNota(userId, nota.id);
     if (selecionada?.id === nota.id) setSelecionada(null);
     await carregarNotas();
@@ -191,12 +192,7 @@ const NotebookPanel = ({ isDark, onClose, userId }) => {
   };
 
   const restaurarVersao = async (versao) => {
-    if (
-      !window.confirm(
-        "Restaurar esta versão? O conteúdo atual será substituído.",
-      )
-    )
-      return;
+    if (!(await confirmarHermes({ titulo: "Restaurar esta versão?", texto: "O conteúdo atual será substituído.", confirmar: "Restaurar" }))) return;
     await salvarVersao(
       userId,
       selecionada.id,

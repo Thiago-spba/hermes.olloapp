@@ -6,6 +6,7 @@
 
 import { useRef, useState } from "react";
 import { ACEITAR_ANEXOS, TIPOS_ANEXO, tipoAnexo } from "../utils/anexos";
+import { avisarHermes } from "../utils/avisos";
 
 const MAX_SIZE_MB = 200;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
@@ -33,12 +34,12 @@ const FileAttachment = ({
   const processFiles = async (fileList) => {
     const files = Array.from(fileList || []).map((f) => ({ file: f, type: tipoAnexo(f) })).filter((f) => f.type);
     if (!files.length) {
-      if (fileList?.length) alert("Tipo de arquivo não suportado.");
+      if (fileList?.length) avisarHermes({ titulo: "Arquivo não suportado", texto: "Escolha um arquivo em formato aceito pelo Hermes.", perigo: true });
       return;
     }
     const oversized = files.find((f) => f.size > MAX_SIZE_BYTES);
     if (oversized) {
-      alert(`Arquivo muito grande. Máximo: ${MAX_SIZE_MB}MB`);
+      avisarHermes({ titulo: "Arquivo muito grande", texto: `O tamanho máximo é ${MAX_SIZE_MB}MB.`, perigo: true });
       return;
     }
 
@@ -47,7 +48,7 @@ const FileAttachment = ({
     if (allImages && files.length > 1) {
       const limited = files.slice(0, MAX_IMAGES);
       if (files.length > MAX_IMAGES) {
-        alert(`Maximo de ${MAX_IMAGES} imagens por vez. Usando as primeiras ${MAX_IMAGES}.`);
+        avisarHermes({ titulo: "Muitas imagens", texto: `Máximo de ${MAX_IMAGES} imagens por vez. Vou usar as primeiras ${MAX_IMAGES}.` });
       }
       const loaded = await Promise.all(
         limited.map(async ({ file, type }) => ({

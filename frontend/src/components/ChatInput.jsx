@@ -6,6 +6,7 @@ import AudioPreview from "./AudioPreview";
 import DiagnosticoQuebraGalho from "./DiagnosticoQuebraGalho";
 import { ehArquivoAudio, erroAudioArquivo, mergeTranscript, mimeAudioArquivo } from "../utils/transcription";
 import { transcribeAudio } from "../services/api";
+import { avisarHermes } from "../utils/avisos";
 
 // ✅ ECG animado ocupando toda a largura do campo
 const Heartbeat = ({ isDark }) => {
@@ -617,7 +618,7 @@ const ChatInput = ({ onSend, isLoading, isDark, selectedModel }) => {
     if ((!trimmed && !attachedFiles.length && !attachedAudio) || isLoading || isTranscribing) return;
     const hasImage = attachedFiles.some((f) => f.type?.startsWith("image/"));
     if (hasImage && !VISION_MODELS.includes(selectedModel)) {
-      alert("📷 Esta IA não lê imagem e eu não vou trocar sozinho para uma paga.\nGrátis: Thiago Analiza ou Quebra-Galho. Pago: Thiago Doutor, Especialista ou Supremo.");
+      avisarHermes({ titulo: "Esta IA não lê imagem", texto: "Não vou trocar sozinho para uma IA paga.\nGrátis: Thiago Analiza ou Quebra-Galho.\nPago: Thiago Doutor, Especialista ou Supremo." });
       return;
     }
     onSend(trimmed, attachedFiles, attachedAudio, useRAG);
