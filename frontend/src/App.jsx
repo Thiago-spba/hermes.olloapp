@@ -20,9 +20,6 @@ import useChat from "./hooks/useChat";
 import useConversation from "./hooks/useConversation";
 import { checkHealth, getPerfil, listarAgenda, acaoCompromisso } from "./services/api";
 import Agenda, { AgendaPopup } from "./components/Agenda";
-import { falarTexto, desbloquearVoz } from "./utils/voz";
-import { paraTextoLimpo } from "./utils/textoLimpo";
-import { textoDaMensagem } from "./utils/mensagemTexto";
 
 const WelcomeScreen = ({ isDark }) => {
   const [greeting, setGreeting] = useState("");
@@ -232,10 +229,6 @@ const App = () => {
     localStorage.setItem("hermes-humanize", humanizeMode === "off" ? "0" : "1");
   }, [humanizeMode]);
 
-  const [vozAutomatica, setVozAutomatica] = useState(() =>
-    lerBooleano(localStorage, CHAVES_PREFERENCIAS.vozAutomatica));
-  useEffect(() => { salvarBooleano(localStorage, CHAVES_PREFERENCIAS.vozAutomatica, vozAutomatica); }, [vozAutomatica]);
-  const faladasRef = useRef(null);
   const [docTitle, setDocTitle] = useState(() => {
     return localStorage.getItem("hermes-doc-title") || "";
   });
@@ -390,27 +383,6 @@ const App = () => {
     }, 1500);
   }, [isLoading, messages, userId, onMessagesUpdate, anonymous]);
 
-  // Modo voz: fala só a resposta nova (não o histórico ao abrir). O primeiro
-  // toque na tela destrava a voz, exigência de autoplay do Android/PWA.
-  useEffect(() => {
-    if (!vozAutomatica) return undefined;
-    const destravar = () => desbloquearVoz();
-    window.addEventListener("pointerdown", destravar, { once: true });
-    return () => window.removeEventListener("pointerdown", destravar);
-  }, [vozAutomatica]);
-  useEffect(() => {
-    const respostas = messages.filter((m) => m.role === "assistant" && m.content);
-    if (faladasRef.current === null) { faladasRef.current = respostas.length; return; }
-    if (respostas.length < faladasRef.current) { faladasRef.current = respostas.length; return; }
-    if (isLoading || respostas.length <= faladasRef.current) return;
-    faladasRef.current = respostas.length;
-    if (!vozAutomatica || document.visibilityState !== "visible") return;
-    const ultima = respostas[respostas.length - 1];
-    const texto = paraTextoLimpo(textoDaMensagem(ultima.content).replace(/\n*via [^\n]*$/i, ""));
-    if (texto.trim()) {
-      falarTexto(texto, { voz: window.hermesVoice || null, velocidade: window.hermesRate || 1.1 });
-    }
-  }, [messages, isLoading, vozAutomatica]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -639,8 +611,6 @@ const App = () => {
           onToggleDocMode={toggleDocMode}
           humanizeMode={humanizeMode}
           onChangeHumanizeMode={setHumanizeMode}
-          vozAutomatica={vozAutomatica}
-          onToggleVozAutomatica={setVozAutomatica}
         />
       </div>
       {anonymous && (

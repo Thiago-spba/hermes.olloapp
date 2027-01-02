@@ -3,7 +3,6 @@ import { numeroSeguro } from "../utils/dadosAntigos";
 import { avisarHermes } from "../utils/avisos";
 import ChaveLigaDesliga from "./ChaveLigaDesliga";
 import { CHAVES_PREFERENCIAS, lerBooleano, salvarBooleano } from "../utils/preferencias";
-import { escolherVozPtBr, filtrarVozesPtBr, falarTexto, desbloquearVoz, mensagemErroVoz } from "../utils/voz";
 
 const Header = ({
   isConnected,
@@ -30,29 +29,16 @@ const Header = ({
   onToggleDocMode,
   humanizeMode = "off",
   onChangeHumanizeMode,
-  vozAutomatica = false,
-  onToggleVozAutomatica,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [voices, setVoices] = useState([]);
-  const [selectedVoice, setSelectedVoice] = useState(null);
-  const [showVoices, setShowVoices] = useState(false);
   const [wakeLock, setWakeLock] = useState(false);
   const [querTelaAtiva, setQuerTelaAtiva] = useState(() => lerBooleano(localStorage, CHAVES_PREFERENCIAS.telaAtiva));
   const [showMore, setShowMore] = useState(false);
   const [activeSection, setActiveSection] = useState(null);
   const [showStudyCard, setShowStudyCard] = useState(false); // ✅ ADICIONADO
-  const [rate, setRate] = useState(() =>
-    numeroSeguro(localStorage.getItem("hermes-rate"), 1.1, 0.5, 2),
-  );
   const [fontSize, setFontSize] = useState(() => Math.round(numeroSeguro(localStorage.getItem("hermes-fontsize"), 15, 12, 22)));
   const wakeLockRef = useRef(null);
-  const loadedRef = useRef(false);
 
-  useEffect(() => {
-    window.hermesRate = rate;
-    localStorage.setItem("hermes-rate", rate);
-  }, [rate]);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--font-size-base", `${fontSize}px`);
@@ -62,64 +48,6 @@ const Header = ({
     
     localStorage.setItem("hermes-fontsize", fontSize);
   }, [fontSize]);
-
-  useEffect(() => {
-    // Nem todo navegador/WebView tem speechSynthesis: sem a guarda, o erro
-    // aqui derruba o app inteiro (tela escura em branco depois do login).
-    const synth = window.speechSynthesis;
-    if (!synth?.getVoices) return;
-    const load = () => {
-      const all = synth.getVoices();
-      if (all.length === 0) return;
-      const list = filtrarVozesPtBr(all);
-      setVoices(list);
-      // Vozes chegam aos poucos no Android: atualiza a lista sempre, mas só
-      // troca a escolhida se ela ainda não existir neste aparelho.
-      if (!loadedRef.current || !list.some((v) => v.name === window.hermesVoice?.name)) {
-        loadedRef.current = true;
-        const chosen = escolherVozPtBr(list, localStorage.getItem("hermes-voice"));
-        if (chosen) {
-          setSelectedVoice(chosen);
-          window.hermesVoice = chosen;
-          localStorage.setItem("hermes-voice", chosen.name);
-        }
-      }
-    };
-    load();
-    synth.onvoiceschanged = load;
-    setTimeout(load, 500);
-    setTimeout(load, 1500);
-    setTimeout(load, 3000);
-  }, []);
-
-  const handleVoiceSelect = (voice) => {
-    setSelectedVoice(voice);
-    window.hermesVoice = voice;
-    localStorage.setItem("hermes-voice", voice.name);
-    setShowVoices(false);
-    testarVoz(voice);
-  };
-
-  const testarVoz = (voice = selectedVoice) => {
-    desbloquearVoz();
-    const r = falarTexto("Olá, sou o Hermes. A voz está funcionando.", {
-      voz: voice || window.hermesVoice || null,
-      velocidade: rate,
-      onErro: (codigo) => avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz(codigo) }),
-    });
-    if (!r.ok && r.erro === "sem-suporte") {
-      avisarHermes({ titulo: "Voz não saiu", texto: mensagemErroVoz("sem-suporte") });
-    }
-  };
-
-  const alternarVozAutomatica = (ligar) => {
-    if (ligar) {
-      // Toque do usuário destrava a voz; sem isso o Android bloqueia em silêncio.
-      desbloquearVoz();
-      testarVoz();
-    }
-    onToggleVozAutomatica?.(ligar);
-  };
 
   const pedirTelaAtiva = async () => {
     try {
@@ -167,13 +95,6 @@ const Header = ({
     { label: "G", value: 20 },
     { label: "GG", value: 24 },
   ];
-  const speedOptions = [
-    { label: "0.7x", value: 0.7 },
-    { label: "1.0x", value: 1.0 },
-    { label: "1.2x", value: 1.2 },
-    { label: "1.5x", value: 1.5 },
-    { label: "2.0x", value: 2.0 },
-  ];
 
   const sections = [
     {
@@ -220,7 +141,6 @@ const Header = ({
         @keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }
         .hermes-menu-item:hover { background: ${c.hover} !important; }
-        .hermes-voice-item:hover { background: ${c.hover} !important; }
         .hermes-section-btn { transition: all 0.2s ease; }
         .hermes-section-btn:hover { background: ${c.hover} !important; transform: translateX(2px); }
       `}</style>
@@ -229,7 +149,6 @@ const Header = ({
         <div
           onClick={() => {
             setMenuOpen(false); setShowMore(false);
-            setShowVoices(false);
             setActiveSection(null);
           }}
           style={{
@@ -724,181 +643,6 @@ const Header = ({
                           border: `1px solid ${fontSize === opt.value ? c.accent : c.border}`,
                           color: fontSize === opt.value ? "#071a14" : c.sub,
                           fontWeight: fontSize === opt.value ? "700" : "400",
-                          transition: "all 0.15s ease",
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <ChaveLigaDesliga icone="🔊" rotulo="Hermes fala as respostas" descricao="Lê em voz alta cada resposta nova" ligado={vozAutomatica} isDark={isDark} onChange={alternarVozAutomatica} />
-                <div style={{ padding: "8px 16px", borderBottom: `1px solid ${c.border}` }}>
-                  <button onClick={() => testarVoz()} style={{ width: "100%", minHeight: "44px", borderRadius: "10px", cursor: "pointer", fontSize: "13px", fontWeight: "700", backgroundColor: isDark ? "#0d2e1f" : "#e0f5ef", border: `1px solid ${c.border}`, color: c.text }}>
-                    🔊 Testar voz
-                  </button>
-                </div>
-                {/* Voz */}
-                <div style={{ borderBottom: `1px solid ${c.border}` }}>
-                  <button
-                    onClick={() => setShowVoices((v) => !v)}
-                    className="hermes-menu-item"
-                    style={{
-                      width: "100%",
-                      padding: "12px 16px",
-                      backgroundColor: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      textAlign: "left",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      fontSize: "13px",
-                      color: c.text,
-                    }}
-                  >
-                    <span
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px",
-                      }}
-                    >
-                      <span style={{ fontSize: "16px" }}>🔊</span>
-                      <span style={{ fontSize: "12px" }}>
-                        {selectedVoice
-                          ? selectedVoice.name.split(" ").slice(0, 2).join(" ")
-                          : "Carregando..."}
-                      </span>
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "9px",
-                        color: c.sub,
-                        transition: "transform 0.2s",
-                        display: "inline-block",
-                        transform: showVoices ? "rotate(180deg)" : "none",
-                      }}
-                    >
-                      ▼
-                    </span>
-                  </button>
-
-                  {showVoices && (
-                    <div
-                      style={{
-                        maxHeight: "160px",
-                        overflowY: "auto",
-                        backgroundColor: isDark ? "#040f0a" : "#f5faf8",
-                      }}
-                    >
-                      {voices.length === 0 ? (
-                        <div
-                          style={{
-                            padding: "10px 20px",
-                            fontSize: "12px",
-                            color: c.sub,
-                          }}
-                        >
-                          Nenhuma voz em português do Brasil encontrada. Instale a voz pt-BR nas configurações do Android.
-                        </div>
-                      ) : (
-                        voices.map((v) => (
-                          <button
-                            key={v.name}
-                            onClick={() => handleVoiceSelect(v)}
-                            className="hermes-voice-item"
-                            style={{
-                              width: "100%",
-                              padding: "8px 16px",
-                              backgroundColor:
-                                selectedVoice?.name === v.name
-                                  ? isDark
-                                    ? "#143d2e"
-                                    : "#ccede5"
-                                  : "transparent",
-                              border: "none",
-                              cursor: "pointer",
-                              textAlign: "left",
-                              fontSize: "12px",
-                              color:
-                                selectedVoice?.name === v.name
-                                  ? isDark
-                                    ? "#00e5ff"
-                                    : "#0099bb"
-                                  : c.sub,
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                            }}
-                          >
-                            <span>
-                              {v.name.split(" ").slice(0, 3).join(" ")}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: "9px",
-                                opacity: 0.5,
-                                backgroundColor: isDark ? "#0d2e1f" : "#e0f5ef",
-                                padding: "1px 5px",
-                                borderRadius: "4px",
-                              }}
-                            >
-                              {v.lang}
-                            </span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Velocidade */}
-                <div
-                  style={{
-                    padding: "12px 16px",
-                    borderBottom: `1px solid ${c.border}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: "11px",
-                      color: c.sub,
-                      marginBottom: "8px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <span>⚡</span> Velocidade:{" "}
-                    <strong style={{ color: c.text }}>{rate}x</strong>
-                  </div>
-                  <div
-                    style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}
-                  >
-                    {speedOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        onClick={() => {
-                          setRate(opt.value);
-                          window.hermesRate = opt.value;
-                          localStorage.setItem("hermes-rate", opt.value);
-                        }}
-                        style={{
-                          padding: "4px 8px",
-                          borderRadius: "8px",
-                          fontSize: "11px",
-                          cursor: "pointer",
-                          backgroundColor:
-                            rate === opt.value
-                              ? c.accent
-                              : isDark
-                                ? "#0d2e1f"
-                                : "#e0f5ef",
-                          border: `1px solid ${rate === opt.value ? c.accent : c.border}`,
-                          color: rate === opt.value ? "#071a14" : c.sub,
-                          fontWeight: rate === opt.value ? "700" : "400",
                           transition: "all 0.15s ease",
                         }}
                       >

@@ -1,8 +1,9 @@
-// Voz de saída do Hermes (speechSynthesis do aparelho).
-// No Android/PWA a fala longa numa utterance só costuma parar ou nem começar,
-// e cancel()+speak() no mesmo instante pode engolir a fala. Por isso:
-// texto dividido em pedaços curtos, voz pt-BR preferindo voz local do
-// aparelho, pequena espera após cancelar e erro devolvido para a tela avisar.
+// Botão Ouvir de cada resposta: lê o texto do Hermes em pt-BR usando a
+// voz do aparelho. Sem menu de voz: a voz pt-BR é escolhida aqui, na hora
+// do toque, preferindo voz local (não depende de internet). No Android/PWA
+// fala longa numa utterance só para ou nem começa, e cancel()+speak() no
+// mesmo instante engole a fala: por isso pedaços curtos e pequena espera
+// após cancelar. Erro volta para a tela avisar, nunca falha em silêncio.
 
 export const MAX_PEDACO_FALA = 180;
 
@@ -32,18 +33,10 @@ export function dividirParaFala(texto, max = MAX_PEDACO_FALA) {
 
 const ehPtBr = (v) => /^pt[-_]BR(?:$|[-_])/i.test(v?.lang || "");
 
-export function filtrarVozesPtBr(vozes = []) {
-  return Array.isArray(vozes) ? vozes.filter((v) => v && ehPtBr(v)) : [];
-}
-
-export function escolherVozPtBr(vozes = [], nomeSalvo = "") {
-  const lista = filtrarVozesPtBr(vozes);
-  if (!lista.length) return null;
-  return (
-    lista.find((v) => nomeSalvo && v.name === nomeSalvo) ||
-    lista.find((v) => v.localService) ||
-    lista[0]
-  );
+// Só pt-BR, nunca pt-PT nem outra língua; local antes de voz de rede.
+export function escolherVozPtBr(vozes = []) {
+  const lista = Array.isArray(vozes) ? vozes.filter((v) => v && ehPtBr(v)) : [];
+  return lista.find((v) => v.localService) || lista[0] || null;
 }
 
 export function mensagemErroVoz(codigo) {
@@ -51,12 +44,12 @@ export function mensagemErroVoz(codigo) {
     case "sem-suporte":
       return "Este aparelho/navegador não tem voz de saída. Abra o Hermes no Chrome atualizado.";
     case "sem-voz":
-      return "Nenhuma voz em português do Brasil encontrada. Nas configurações do Android, instale a voz pt-BR do Google e tente de novo.";
+      return "Nenhuma voz em português do Brasil encontrada. Nas configurações do Android, instale a voz pt-BR do Google e toque em Ouvir de novo.";
     case "not-allowed":
     case "audio-busy":
       return "O Android bloqueou a voz agora. Toque em Ouvir de novo, com o volume de mídia ligado.";
     case "network":
-      return "A voz escolhida precisa de internet e falhou. Escolha outra voz pt-BR no menu.";
+      return "A voz do aparelho precisa de internet e falhou. Confira a conexão e toque em Ouvir de novo.";
     case "synthesis-failed":
     case "synthesis-unavailable":
       return "O aparelho não conseguiu falar. Confira se há voz em português do Brasil instalada no Android.";
@@ -68,24 +61,10 @@ export function mensagemErroVoz(codigo) {
 const synthPadrao = () => (typeof window !== "undefined" ? window.speechSynthesis : null);
 const utterancePadrao = () => (typeof SpeechSynthesisUtterance !== "undefined" ? SpeechSynthesisUtterance : null);
 
-// Destrava a voz dentro de um toque do usuário (exigência de autoplay):
-// sem isso, a fala automática da resposta pode ser bloqueada em silêncio.
-export function desbloquearVoz({ synth = synthPadrao(), Utterance = utterancePadrao() } = {}) {
-  if (!synth?.speak || !Utterance) return false;
-  try {
-    const u = new Utterance(".");
-    u.volume = 0.01;
-    u.lang = "pt-BR";
-    synth.speak(u);
-    return true;
-  } catch { return false; }
-}
-
 export function falarTexto(texto, {
   synth = synthPadrao(),
   Utterance = utterancePadrao(),
-  voz = null,
-  velocidade = 1.1,
+  velocidade = 1,
   onInicio,
   onFim,
   onErro,
@@ -97,31 +76,46 @@ export function falarTexto(texto, {
     onErro?.("sem-suporte");
     return { ok: false, erro: "sem-suporte" };
   }
-  let restantes = pedacos.length;
-  let falhou = false;
-  const falarPedacos = () => {
-    for (const pedaco of pedacos) {
-      const u = new Utterance(pedaco);
-      if (voz) { u.voice = voz; u.lang = voz.lang || "pt-BR"; }
-      else u.lang = "pt-BR";
-      u.rate = velocidade;
-      u.onstart = () => onInicio?.();
-      u.onend = () => { restantes -= 1; if (restantes <= 0 && !falhou) onFim?.(); };
-      u.onerror = (e) => {
-        const codigo = e?.error || "desconhecido";
-        if (codigo === "interrupted" || codigo === "canceled") return;
-        if (!falhou) { falhou = true; onErro?.(codigo); }
-      };
-      synth.speak(u);
+  // Vozes chegam aos poucos no Android: se a lista ainda está vazia, espera
+  // o voiceschanged (com limite) antes de decidir; sem voz pt-BR, avisa.
+  const tentar = (esperou) => {
+    const todas = synth.getVoices?.() || [];
+    const voz = escolherVozPtBr(todas);
+    if (!voz && todas.length === 0 && !esperou && "onvoiceschanged" in synth) {
+      let feito = false;
+      const seguir = () => { if (!feito) { feito = true; tentar(true); } };
+      synth.onvoiceschanged = seguir;
+      agendar(seguir, 800);
+      return;
+    }
+    if (!voz) { onErro?.("sem-voz"); return; }
+    let restantes = pedacos.length;
+    let falhou = false;
+    const falarPedacos = () => {
+      for (const pedaco of pedacos) {
+        const u = new Utterance(pedaco);
+        u.voice = voz;
+        u.lang = "pt-BR";
+        u.rate = velocidade;
+        u.onstart = () => onInicio?.();
+        u.onend = () => { restantes -= 1; if (restantes <= 0 && !falhou) onFim?.(); };
+        u.onerror = (e) => {
+          const codigo = e?.error || "desconhecido";
+          if (codigo === "interrupted" || codigo === "canceled") return;
+          if (!falhou) { falhou = true; onErro?.(codigo); }
+        };
+        synth.speak(u);
+      }
+    };
+    // Cancelar e falar no mesmo instante engole a fala no Chrome Android.
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      agendar(falarPedacos, 80);
+    } else {
+      falarPedacos();
     }
   };
-  // Cancelar e falar no mesmo instante engole a fala no Chrome Android.
-  if (synth.speaking || synth.pending) {
-    synth.cancel();
-    agendar(falarPedacos, 80);
-  } else {
-    falarPedacos();
-  }
+  tentar(false);
   return { ok: true, pedacos: pedacos.length };
 }
 

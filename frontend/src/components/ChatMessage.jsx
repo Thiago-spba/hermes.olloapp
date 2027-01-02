@@ -256,9 +256,7 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
   };
 
   useEffect(() => {
-    // Nem todo navegador/WebView tem speechSynthesis: sem a guarda, o erro
-    // aqui derruba o app inteiro (tela escura em branco depois do login).
-    if (!window.speechSynthesis) return;
+    if (!window.speechSynthesis) return undefined;
     const interval = setInterval(() => {
       setSpeaking(window.speechSynthesis.speaking);
       setPaused(window.speechSynthesis.paused);
@@ -266,16 +264,14 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
     return () => clearInterval(interval);
   }, []);
 
+  // Ouvir: lê esta resposta em pt-BR (voz escolhida na hora, sem menu).
   const handleSpeak = () => {
     if (speaking) {
       if (paused) window.speechSynthesis?.resume();
       else window.speechSynthesis?.pause();
       return;
     }
-    // Texto limpo e em pedaços curtos: fala longa única para no Android.
     const r = falarTexto(paraTextoLimpo(textoPuro), {
-      voz: window.hermesVoice || null,
-      velocidade: window.hermesRate || 1.1,
       onInicio: () => setSpeaking(true),
       onFim: () => { setSpeaking(false); setPaused(false); },
       onErro: (codigo) => {
@@ -507,46 +503,13 @@ const ChatMessage = memo(({ message, isDark, docMode = false, ajudanteMode = fal
                     </button>
                   )}
                   {!isUser && speaking && (
-                    <button
-                      onClick={handleStop}
-                      title="Parar"
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        cursor: "pointer",
-                        fontSize: "11px",
-                        padding: "0 2px",
-                        color: "#ff4455",
-                      }}
-                    >
-                      ⏹
-                    </button>
+                    <button onClick={handleStop} title="Parar" style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: "11px", padding: "0 2px", color: "#ff4455" }}>⏹</button>
                   )}
                   {!isUser && (<>
                   <button
                     onClick={handleSpeak}
-                    title={speaking ? (paused ? "Retomar" : "Pausar") : "Ouvir"}
-                    style={{
-                      background: speaking
-                        ? isDark
-                          ? "#143d2e"
-                          : "#ccede5"
-                        : "transparent",
-                      border: speaking
-                        ? `1px solid ${isDark ? "#00e5aa" : "#007a55"}`
-                        : "none",
-                      borderRadius: "4px",
-                      cursor: "pointer",
-                      fontSize: "12px",
-                      padding: "0 3px",
-                      color: speaking
-                        ? paused
-                          ? "#ffaa00"
-                          : "#00e5aa"
-                        : isDark
-                          ? "#3d6b5e"
-                          : "#7aada0",
-                    }}
+                    title={speaking ? (paused ? "Retomar" : "Pausar") : "Ouvir esta resposta"}
+                    style={{ background: speaking ? (isDark ? "#143d2e" : "#ccede5") : "transparent", border: speaking ? `1px solid ${isDark ? "#00e5aa" : "#007a55"}` : "none", borderRadius: "4px", cursor: "pointer", fontSize: "12px", padding: "0 3px", color: speaking ? (paused ? "#ffaa00" : "#00e5aa") : isDark ? "#3d6b5e" : "#7aada0" }}
                   >
                     {speaking ? (paused ? "▶ Continuar" : "⏸ Pausar") : "🔊 Ouvir"}
                   </button>
