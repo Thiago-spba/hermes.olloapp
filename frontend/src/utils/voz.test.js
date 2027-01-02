@@ -1,72 +1,56 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dividirParaFala, escolherVozPtBr, falarTexto, mensagemErroVoz, prepararParaFala, VELOCIDADE_FALA, TOM_FALA } from "./voz.js";
-
-test("divide texto longo em pedaços curtos sem perder conteúdo", () => {
-  const texto = Array.from({ length: 30 }, (_, i) => `Frase número ${i} sobre a aula de matemática.`).join(" ");
-  const pedacos = dividirParaFala(texto);
-  assert.ok(pedacos.length > 3);
-  assert.ok(pedacos.every((p) => p.length <= 140));
-  assert.match(pedacos.join(" "), /Frase número 29/);
-  assert.deepEqual(dividirParaFala("   "), []);
-});
-
-test("escolhe pt-BR mais natural (Google), nunca pt-PT", () => {
-  const portugal = { name: "Português de Portugal", lang: "pt-PT", localService: true };
-  const rede = { name: "Google português do Brasil", lang: "pt-BR", localService: false };
-  const local = { name: "Voz do aparelho", lang: "pt_BR", localService: true };
-  assert.equal(escolherVozPtBr([portugal, local, rede]), rede);
-  assert.equal(escolherVozPtBr([portugal, local]), local);
-  assert.equal(escolherVozPtBr([portugal]), null);
-  assert.equal(escolherVozPtBr([]), null);
-});
+import { prepararParaFala, mensagemErroVoz, tocarAudioServidor, pararAudioAtual } from "./voz.js";
 
 test("prepara símbolos para a voz ler como palavras", () => {
   assert.equal(prepararParaFala("Custa R$ 20, 50% de 2 × 3 = 6"), "Custa reais 20, 50 por cento de 2 vezes 3 igual a 6");
-  assert.deepEqual(dividirParaFala("Primeira frase. Segunda frase!"), ["Primeira frase.", "Segunda frase!"]);
+  assert.equal(prepararParaFala("Veja https://exemplo.com agora"), "Veja agora");
 });
 
-class UtteranceFake { constructor(texto) { this.texto = texto; } }
-const vozLocal = { name: "Local", lang: "pt-BR", localService: true };
-
-test("fala em fila de pedaços com voz pt-BR", () => {
-  const faladas = [];
-  const synth = { speaking: false, pending: false, getVoices: () => [vozLocal], speak: (u) => faladas.push(u), cancel: () => {} };
-  const r = falarTexto("Olá, Thiago. ".repeat(30), { synth, Utterance: UtteranceFake });
-  assert.equal(r.ok, true);
-  assert.ok(faladas.length > 1);
-  assert.ok(faladas.every((u) => u.voice === vozLocal && u.lang === "pt-BR" && u.rate === VELOCIDADE_FALA && u.pitch === TOM_FALA));
+test("erro de voz vira aviso claro, sem reserva de voz do aparelho", () => {
+  assert.match(mensagemErroVoz("LIMITE"), /limite/);
+  assert.match(mensagemErroVoz("SEM_CHAVE"), /não está configurada/);
+  assert.match(mensagemErroVoz("REDE"), /internet/);
+  assert.match(mensagemErroVoz("qualquer"), /Ouvir de novo/);
 });
 
-test("após cancelar espera antes de falar (Chrome Android)", () => {
-  const ordem = [];
-  const synth = { speaking: true, pending: false, getVoices: () => [vozLocal], speak: () => ordem.push("speak"), cancel: () => ordem.push("cancel") };
-  falarTexto("Oi", { synth, Utterance: UtteranceFake, agendar: (fn) => { ordem.push("espera"); fn(); } });
-  assert.deepEqual(ordem, ["cancel", "espera", "speak"]);
+class AudioFake {
+  constructor(url) { this.url = url; this.tocando = false; AudioFake.ultimo = this; }
+  play() { this.tocando = true; return Promise.resolve(); }
+  pause() { this.tocando = false; }
+}
+const opcoesFake = (extra = {}) => ({
+  AudioImpl: AudioFake,
+  criarUrl: () => "blob:teste",
+  revogarUrl: () => {},
+  ...extra,
 });
 
-test("sem voz pt-BR avisa em vez de falar em outra língua", () => {
-  let erro = "";
-  const synth = { speaking: false, pending: false, getVoices: () => [{ name: "PT", lang: "pt-PT" }], speak: () => assert.fail("não devia falar"), cancel: () => {} };
-  falarTexto("Oi", { synth, Utterance: UtteranceFake, onErro: (c) => { erro = c; } });
-  assert.equal(erro, "sem-voz");
-  assert.match(mensagemErroVoz("sem-voz"), /português do Brasil/);
+test("toca áudio do servidor com pausar, continuar e parar", () => {
+  const estados = [];
+  const controle = tocarAudioServidor(new Blob(["wav"]), opcoesFake({ onEstado: (e) => estados.push(e) }));
+  assert.equal(AudioFake.ultimo.tocando, true);
+  controle.pausar();
+  assert.equal(AudioFake.ultimo.tocando, false);
+  controle.continuar();
+  assert.equal(AudioFake.ultimo.tocando, true);
+  controle.parar();
+  assert.equal(AudioFake.ultimo.tocando, false);
+  assert.deepEqual(estados, ["falando", "pausado", "falando", "parado"]);
 });
 
-test("lista de vozes vazia espera voiceschanged e depois fala", () => {
-  const faladas = [];
-  let vozes = [];
-  const synth = { speaking: false, pending: false, onvoiceschanged: null, getVoices: () => vozes, speak: (u) => faladas.push(u), cancel: () => {} };
-  falarTexto("Oi", { synth, Utterance: UtteranceFake, agendar: () => {} });
-  assert.equal(faladas.length, 0);
-  vozes = [vozLocal];
-  synth.onvoiceschanged();
-  assert.equal(faladas.length, 1);
+test("ouvir outra resposta para o áudio anterior", () => {
+  const primeiro = tocarAudioServidor(new Blob(["a"]), opcoesFake());
+  const audio1 = AudioFake.ultimo;
+  tocarAudioServidor(new Blob(["b"]), opcoesFake());
+  assert.equal(primeiro.encerrado, true);
+  assert.equal(audio1.tocando, false);
+  pararAudioAtual();
 });
 
-test("sem suporte vira aviso claro", () => {
-  let erro = "";
-  const r = falarTexto("Oi", { synth: null, Utterance: null, onErro: (c) => { erro = c; } });
-  assert.equal(r.ok, false);
-  assert.equal(erro, "sem-suporte");
+test("fim do áudio avisa a tela", () => {
+  const estados = [];
+  tocarAudioServidor(new Blob(["wav"]), opcoesFake({ onEstado: (e) => estados.push(e) }));
+  AudioFake.ultimo.onended();
+  assert.deepEqual(estados, ["falando", "fim"]);
 });
