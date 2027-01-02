@@ -11,6 +11,7 @@ import ModelSelector from "./components/ModelSelector";
 import PrivacyCard from "./components/PrivacyCard";
 import { modoHumanizarValido } from "./utils/humanizar";
 import { CHAVES_PREFERENCIAS, lerBooleano, modosSemConflito, salvarBooleano } from "./utils/preferencias";
+import { assinaturaMensagens, podeAplicarConversaAtualizada } from "./utils/reabertura";
 import ProjectsModal from "./components/ProjectsModal";
 import KnowledgePanel from "./components/KnowledgePanel";
 import NotebookPanel from "./components/NotebookPanel";
@@ -19,6 +20,7 @@ import PerfilUsuario from "./components/PerfilUsuario";
 import useChat from "./hooks/useChat";
 import useConversation from "./hooks/useConversation";
 import { checkHealth, getPerfil, listarAgenda, acaoCompromisso } from "./services/api";
+import { sincronizarPushExistente } from "./utils/pushAgenda";
 import Agenda, { AgendaPopup } from "./components/Agenda";
 
 const WelcomeScreen = ({ isDark }) => {
@@ -262,6 +264,32 @@ const App = () => {
   } = useChat(studyMode, humanizeMode, aulaMode, ajudanteMode, anonymous);
   const showWelcomeScreen =
     !isLoading && messages.filter((m) => m.role === "user").length === 0;
+  // Reabertura: guarda como a conversa retomada estava para a cópia fresca
+  // do servidor só entrar se a pessoa ainda não mexeu na tela.
+  const conversaRetomadaRef = useRef(null);
+  const messagesRef = useRef(messages);
+  const isLoadingRef = useRef(isLoading);
+  const anonymousRef = useRef(anonymous);
+  const conversationIdRef = useRef(conversationId);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
+  useEffect(() => { isLoadingRef.current = isLoading; }, [isLoading]);
+  useEffect(() => { anonymousRef.current = anonymous; }, [anonymous]);
+  useEffect(() => { conversationIdRef.current = conversationId; }, [conversationId]);
+  const aplicarConversaFresca = useCallback((id, mensagensFrescas) => {
+    if (!podeAplicarConversaAtualizada({
+      conversaRetomada: conversaRetomadaRef.current,
+      conversationId: conversationIdRef.current,
+      messages: messagesRef.current,
+      isLoading: isLoadingRef.current,
+      anonymous: anonymousRef.current,
+      messagesAtualizadas: mensagensFrescas,
+    })) return;
+    conversaRetomadaRef.current = { id, assinatura: assinaturaMensagens(mensagensFrescas) };
+    lastAssistantCountRef.current = mensagensFrescas.filter(
+      (m) => m.role === "assistant",
+    ).length;
+    loadMessages(mensagensFrescas);
+  }, [loadMessages]);
 
   const scrollToBottom = useCallback(() => {
     if (isUserScrolling.current) return;
@@ -348,8 +376,13 @@ const App = () => {
   useEffect(() => {
     if (!user) return;
     const load = async () => {
-      const conv = await resumeSavedConversation();
+      const conv = await resumeSavedConversation((fresca) =>
+        aplicarConversaFresca(fresca.id, fresca.messages));
       if (conv?.messages?.length > 0) {
+        conversaRetomadaRef.current = {
+          id: conv.id,
+          assinatura: assinaturaMensagens(conv.messages),
+        };
         lastAssistantCountRef.current = conv.messages.filter(
           (m) => m.role === "assistant",
         ).length;
@@ -363,7 +396,7 @@ const App = () => {
       }
     };
     load();
-  }, [user, resumeSavedConversation, loadMessages, scrollToBottomInstant]);
+  }, [user, resumeSavedConversation, loadMessages, scrollToBottomInstant, aplicarConversaFresca]);
 
   useEffect(() => {
     if (!userId || isLoading || anonymous) return;
@@ -382,6 +415,7 @@ const App = () => {
       await onMessagesUpdate(messages);
     }, 1500);
   }, [isLoading, messages, userId, onMessagesUpdate, anonymous]);
+
 
   useEffect(() => {
     const root = document.documentElement;
@@ -410,18 +444,18 @@ const App = () => {
       const r = await listarAgenda();
       const vencido = (r.vencidos || [])[0] || null;
       setCompromissoVencido((atual) => atual?.id === vencido?.id ? atual : vencido);
-      if (vencido && typeof Notification !== "undefined" && Notification.permission === "granted" && document.visibilityState !== "visible") {
-        try { new Notification("Hermes · compromisso", { body: vencido.title }); } catch {}
-      }
     } catch {}
   }, [user]);
   useEffect(() => {
     if (!user) return undefined;
+    sincronizarPushExistente();
     verificarAgenda();
     const t = setInterval(verificarAgenda, 60000);
     const voltar = () => { if (document.visibilityState === "visible") verificarAgenda(); };
     document.addEventListener("visibilitychange", voltar);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); };
+    const aoTocarPush = (e) => { if (e.data?.tipo === "hermes-agenda") verificarAgenda(); };
+    navigator.serviceWorker?.addEventListener?.("message", aoTocarPush);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); navigator.serviceWorker?.removeEventListener?.("message", aoTocarPush); };
   }, [user, verificarAgenda]);
   const responderCompromisso = async (item, acao) => {
     setCompromissoVencido(null);
@@ -451,8 +485,13 @@ const App = () => {
   const handleSelectConversation = async (conv) => {
     setAnonymous(false);
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
-    const msgs = await resumeConversation(conv.id);
+    const msgs = await resumeConversation(conv.id, (frescas) =>
+      aplicarConversaFresca(conv.id, frescas));
     if (msgs && msgs.length > 0) {
+      conversaRetomadaRef.current = {
+        id: conv.id,
+        assinatura: assinaturaMensagens(msgs),
+      };
       lastAssistantCountRef.current = msgs.filter(
         (m) => m.role === "assistant",
       ).length;

@@ -471,7 +471,7 @@ const buildSystemPrompt = (memory = null, studyMode = false, aulaMode = false, p
 export const limparTituloResumo = (bruto) => {
   if (typeof bruto !== "string") return null;
   let t = bruto.split("\n").map(l => l.trim()).find(Boolean) || "";
-  t = t.replace(/^titulo\s*:\s*/i, "").replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+  t = t.replace(/^t[íi]tulo\s*:\s*/i, "").replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
   t = t.replace(/[.!?…]+$/, "").replace(/\s+/g, " ").trim();
   if (!t) return null;
   const palavras = t.split(" ");
@@ -481,34 +481,46 @@ export const limparTituloResumo = (bruto) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
-export const gerarTituloResumo = async (pergunta, resposta) => {
+// O Jr (gpt-oss) e modelo de raciocinio: com max_tokens 30 ele gastava
+// tudo pensando e devolvia content vazio, entao o titulo-resumo quase
+// nunca chegava e o historico ficava com as primeiras palavras.
+// Raciocinio baixo + margem de tokens resolvem sem custo pago.
+export const montarPedidoTitulo = (pergunta, resposta, maxTokens = 256) => ({
+  model: MODELS["thiago-jr"].id,
+  messages: [
+    { role: "system", content: "Voce cria o titulo de uma conversa resumindo o ASSUNTO dela. Responda SOMENTE com o titulo: no maximo 8 palavras, em portugues, sem aspas, sem ponto final, sem copiar as primeiras palavras da pergunta. Exemplo: pergunta sobre o que estudar para um concurso vira: Prioridades de estudo para o concurso" },
+    { role: "user", content: `Pergunta do usuario:\n${pergunta}\n\nResposta do assistente (trecho):\n${resposta}` },
+  ],
+  stream: false,
+  temperature: 0.2,
+  reasoning_effort: "low",
+  max_tokens: maxTokens,
+});
+
+export const gerarTituloResumo = async (pergunta, resposta, { fetchImpl = fetch, apiKey = GROQ_API_KEY } = {}) => {
   const p = typeof pergunta === "string" ? pergunta.trim().slice(0, 2000) : "";
   const r = typeof resposta === "string" ? resposta.trim().slice(0, 3000) : "";
-  if (!p || !GROQ_API_KEY) return null;
-  try {
-    const response = await fetch(GROQ_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${GROQ_API_KEY}` },
-      body: JSON.stringify({
-        model: MODELS["thiago-jr"].id,
-        messages: [
-          { role: "system", content: "Voce cria o titulo de uma conversa resumindo o ASSUNTO dela. Responda SOMENTE com o titulo: no maximo 8 palavras, em portugues, sem aspas, sem ponto final, sem copiar as primeiras palavras da pergunta. Exemplo: pergunta sobre o que estudar para um concurso vira: Prioridades de estudo para o concurso" },
-          { role: "user", content: `Pergunta do usuario:\n${p}\n\nResposta do assistente (trecho):\n${r}` },
-        ],
-        stream: false,
-        temperature: 0.2,
-        max_tokens: 30,
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) return null;
-    const json = await response.json();
-    return limparTituloResumo(json.choices?.[0]?.message?.content || "");
-  } catch {
-    return null;
+  if (!p || !apiKey) return null;
+  for (const maxTokens of [256, 512]) {
+    try {
+      const response = await fetchImpl(GROQ_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+        body: JSON.stringify(montarPedidoTitulo(p, r, maxTokens)),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) return null;
+      const json = await response.json();
+      const titulo = limparTituloResumo(json.choices?.[0]?.message?.content || "");
+      if (titulo) return titulo;
+      // So repete se cortou por tamanho; limite/erro nao vira nova chamada.
+      if (json.choices?.[0]?.finish_reason !== "length") return null;
+    } catch {
+      return null;
+    }
   }
+  return null;
 };
-
 // ============ GROQ ============
 const groqRequest = async (modelId, messages) => {
   return await fetch(GROQ_URL, {
